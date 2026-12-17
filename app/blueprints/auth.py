@@ -1,6 +1,6 @@
 import json
 from urllib.parse import urlparse
-from flask import Blueprint, current_app, flash, g, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, g, jsonify, redirect, render_template, request, session, url_for
 from app.extensions import db, oauth
 from app.models.user import OAuthAccount, User
 from app.services.auth_service import (
@@ -75,7 +75,7 @@ def register():
         email = request.form.get("email", "").strip().lower()
         password = request.form.get("password", "")
         confirm_password = request.form.get("confirm_password", "")
-        avatar_seed = request.form.get("avatar_seed", "sage").strip()
+        avatar_seed = request.form.get("avatar_seed", "fox").strip()
         theme_id = request.form.get("theme_id", "sage").strip()
 
         form_ctx = {
@@ -119,7 +119,7 @@ def register():
             username=username,
             email=email,
             display_name=display_name,
-            avatar_seed=avatar_seed if avatar_seed in AVATAR_MAP else "sage",
+            avatar_seed=avatar_seed if avatar_seed in AVATAR_MAP else "fox",
             theme_id=theme_id if theme_id in THEME_MAP else "sage",
             role="user",
             is_active=True,
@@ -176,17 +176,46 @@ def guest_enter():
 @auth_bp.route("/google/login")
 def google_login():
     if not is_google_oauth_configured():
-        flash("Đăng nhập Google cần điền GOOGLE_CLIENT_ID và GOOGLE_CLIENT_SECRET trong tệp .env rồi khởi động lại máy chủ.", "warning")
+        flash("Tính năng đăng nhập Google hiện chưa được kích hoạt.", "warning")
         return redirect(url_for("auth.login"))
+    session.pop("oauth_link_user_id", None)
     redirect_uri = current_app.config.get("GOOGLE_REDIRECT_URI") or url_for("auth.google_callback", _external=True)
     return oauth.google.authorize_redirect(redirect_uri)
 
 
+@auth_bp.route("/google/link")
+@login_required
+def google_link():
+    if not is_google_oauth_configured():
+        flash("Tính năng liên kết Google hiện chưa được kích hoạt.", "warning")
+        return redirect(url_for("auth.profile"))
+    session["oauth_link_user_id"] = int(g.current_user.id)
+    redirect_uri = current_app.config.get("GOOGLE_REDIRECT_URI") or url_for("auth.google_callback", _external=True)
+    return oauth.google.authorize_redirect(redirect_uri)
+
+
+@auth_bp.route("/google/unlink", methods=["POST"])
+@login_required
+def google_unlink():
+    user = g.current_user
+    if not user.password_hash:
+        flash("Hãy đặt mật khẩu trước khi hủy liên kết Google để tránh mất quyền truy cập tài khoản.", "warning")
+        return redirect(url_for("auth.profile"))
+    oauth_link = user.oauth_accounts.filter_by(provider="google").first()
+    if oauth_link:
+        db.session.delete(oauth_link)
+        db.session.commit()
+        log_audit("auth_google_unlink", "user", user.id)
+        flash("Đã hủy liên kết tài khoản Google.", "info")
+    return redirect(url_for("auth.profile"))
+
+
 @auth_bp.route("/google/callback")
 def google_callback():
+    link_user_id = session.pop("oauth_link_user_id", None)
     if not is_google_oauth_configured():
-        flash("Đăng nhập Google chưa được kích hoạt trong .env.", "warning")
-        return redirect(url_for("auth.login"))
+        flash("Đăng nhập Google hiện chưa được kích hoạt.", "warning")
+        return redirect(url_for("auth.profile" if link_user_id else "auth.login"))
     try:
         token = oauth.google.authorize_access_token()
         userinfo = token.get("userinfo")
@@ -194,7 +223,7 @@ def google_callback():
             userinfo = oauth.google.userinfo()
     except Exception:
         flash("Không thể xác thực với Google lúc này. Vui lòng thử lại.", "danger")
-        return redirect(url_for("auth.login"))
+        return redirect(url_for("auth.profile" if link_user_id else "auth.login"))
 
     google_sub = str(userinfo.get("sub") or "").strip()
     email = str(userinfo.get("email") or "").strip().lower()
@@ -202,7 +231,26 @@ def google_callback():
 
     if not google_sub or not email:
         flash("Không lấy được thông tin email từ tài khoản Google.", "danger")
-        return redirect(url_for("auth.login"))
+        return redirect(url_for("auth.profile" if link_user_id else "auth.login"))
+
+    if link_user_id and g.current_user and int(g.current_user.id) == int(link_user_id):
+        existing_link = OAuthAccount.query.filter_by(provider="google", provider_user_id=google_sub).first()
+        if existing_link and existing_link.user_id != g.current_user.id:
+            flash("Tài khoản Google này đã được liên kết với một tài khoản khác.", "danger")
+            return redirect(url_for("auth.profile"))
+        if not existing_link:
+            db.session.add(
+                OAuthAccount(
+                    user_id=g.current_user.id,
+                    provider="google",
+                    provider_user_id=google_sub,
+                    email=email,
+                )
+            )
+            db.session.commit()
+            log_audit("auth_google_link", "user", g.current_user.id, json.dumps({"email": email}))
+        flash("Đã liên kết tài khoản Google thành công.", "success")
+        return redirect(url_for("auth.profile"))
 
     oauth_link = OAuthAccount.query.filter_by(provider="google", provider_user_id=google_sub).first()
     user = None
@@ -216,7 +264,7 @@ def google_callback():
                 username=username,
                 email=email,
                 display_name=full_name,
-                avatar_seed="ocean",
+                avatar_seed="otter",
                 theme_id="sage",
                 role="user",
                 is_active=True,
@@ -292,11 +340,13 @@ def profile():
                 flash("Đã cập nhật mật khẩu thành công.", "success")
         return redirect(url_for("auth.profile"))
 
-    linked_google = user.oauth_accounts.filter_by(provider="google").first() is not None
+    google_account = user.oauth_accounts.filter_by(provider="google").first()
     return render_template(
         "auth/profile.html",
         avatar_presets=AVATAR_PRESETS,
         themes=THEMES,
-        linked_google=linked_google,
+        linked_google=google_account is not None,
+        google_email=google_account.email if google_account else "",
+        google_enabled=is_google_oauth_configured(),
         has_password=bool(user.password_hash),
     )

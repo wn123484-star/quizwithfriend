@@ -1,6 +1,8 @@
 import importlib
 from pathlib import Path
-from flask import Flask, g, jsonify, redirect, url_for
+from urllib.parse import urlparse
+from flask import Flask, g, jsonify, redirect, request, url_for
+from werkzeug.middleware.proxy_fix import ProxyFix
 from app.config import build_config_dict
 from app.extensions import db, socketio
 from app.services.auth_service import (
@@ -22,6 +24,7 @@ def create_app(skip_bootstrap=False):
         static_folder=str(project_root / "static"),
     )
     flask_app.config.update(build_config_dict())
+    flask_app.wsgi_app = ProxyFix(flask_app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
     db.init_app(flask_app)
     socketio.init_app(flask_app)
@@ -61,6 +64,12 @@ def create_app(skip_bootstrap=False):
     @flask_app.before_request
     def before_every_request():
         load_current_identity()
+        if request.method in ("POST", "PUT", "DELETE", "PATCH") and not flask_app.config.get("TESTING"):
+            origin = request.headers.get("Origin")
+            if origin:
+                parsed = urlparse(origin)
+                if parsed.netloc and parsed.netloc.lower() != request.host.lower():
+                    return jsonify({"ok": False, "error": "Yêu cầu không hợp lệ (khác nguồn gốc)."}), 403
 
     @flask_app.after_request
     def after_every_request(response):
@@ -117,16 +126,15 @@ def create_app(skip_bootstrap=False):
     def api_health():
         from app.models.bank import Category, Question
         from app.models.system import AIApiKey
-        return jsonify(
-            {
-                "status": "ok",
-                "brand": BRAND_NAME,
-                "db_backend": flask_app.config.get("DB_BACKEND", "unknown"),
-                "db_note": flask_app.config.get("DB_STATUS_NOTE", ""),
-                "active_questions": Question.query.filter_by(is_active=True).count(),
-                "categories": Category.query.count(),
-                "groq_keys": AIApiKey.query.filter_by(is_active=True).count(),
-            }
-        )
+        payload = {
+            "status": "ok",
+            "brand": BRAND_NAME,
+            "active_questions": Question.query.filter_by(is_active=True).count(),
+            "categories": Category.query.count(),
+        }
+        if flask_app.config.get("TESTING") or (g.current_user and g.current_user.is_admin()):
+            payload["db_backend"] = flask_app.config.get("DB_BACKEND", "unknown")
+            payload["groq_keys"] = AIApiKey.query.filter_by(is_active=True).count()
+        return jsonify(payload)
 
     return flask_app

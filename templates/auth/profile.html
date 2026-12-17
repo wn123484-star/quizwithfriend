@@ -1,83 +1,213 @@
 {% extends "base.html" %}
+
 {% block title %}Hồ sơ cá nhân — {{ brand_name }}{% endblock %}
 
+
+
 {% block content %}
+
 <div class="row g-4">
+
   <div class="col-12 col-lg-7">
+
     <section class="surface-card">
+
       <div class="d-flex align-items-center gap-3 mb-4">
+
         <span class="avatar-circle avatar-circle-lg" style="background:{{ current_avatar.bg }};color:{{ current_avatar.fg }};">{{ current_avatar.svg | safe }}</span>
+
         <div>
+
           <h2 class="h5 fw-bold mb-1">{{ current_user.display_name }}</h2>
+
           <div class="small text-muted-theme">@{{ current_user.username }} · {{ current_user.email }}</div>
+
           <div class="mt-1 d-flex flex-wrap gap-1">
+
             <span class="topic-pill py-1 px-2" style="font-size:0.72rem;">{{ 'Quản trị viên' if current_user.role == 'admin' else ('Điều phối' if current_user.role == 'mod' else 'Thành viên') }}</span>
+
             {% if linked_google %}
+
             <span class="topic-pill py-1 px-2" style="font-size:0.72rem;"><i class="bi bi-google"></i> Đã liên kết Google</span>
+
             {% endif %}
+
           </div>
+
         </div>
+
       </div>
 
+
+
       <form method="post" action="{{ url_for('auth.profile') }}">
+
         <input type="hidden" name="action" value="profile">
-        <div class="mb-3">
-          <label for="profDisplayName" class="form-label">Tên hiển thị</label>
-          <input type="text" id="profDisplayName" name="display_name" class="form-control" maxlength="64" value="{{ current_user.display_name }}" required>
-        </div>
 
         <div class="mb-3">
-          <label class="form-label d-block">Ảnh hồ sơ nhân vật</label>
-          <input type="hidden" name="avatar_seed" id="profAvatarInput" value="{{ current_avatar.id }}">
-          <div class="d-flex flex-wrap gap-2">
-            {% for av in avatar_presets %}
-            <button type="button" class="avatar-option-btn js-avatar-pick {% if current_avatar.id == av.id %}selected{% endif %}" data-target-input="profAvatarInput" data-avatar-val="{{ av.id }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
-              {{ av.svg | safe }}
-            </button>
-            {% endfor %}
-          </div>
+
+          <label for="profDisplayName" class="form-label">Tên hiển thị</label>
+
+          <input type="text" id="profDisplayName" name="display_name" class="form-control" maxlength="64" value="{{ current_user.display_name }}" required>
+
         </div>
+
+
+
+        <div class="mb-3">
+
+          <label class="form-label d-block">Ảnh hồ sơ nhân vật</label>
+
+          <input type="hidden" name="avatar_seed" id="profAvatarInput" value="{{ current_avatar.id }}">
+
+          <div class="d-flex flex-wrap gap-2">
+
+            {% for av in avatar_presets %}
+
+            <button type="button" class="avatar-option-btn js-avatar-pick {% if current_avatar.id == av.id %}selected{% endif %}" data-target-input="profAvatarInput" data-avatar-val="{{ av.id }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
+
+              {{ av.svg | safe }}
+
+            </button>
+
+            {% endfor %}
+
+          </div>
+
+        </div>
+
+
 
         <div class="mb-4">
+
           <label for="profThemeSelect" class="form-label">Giao diện mặc định</label>
+
           <select name="theme_id" id="profThemeSelect" class="form-select">
+
             {% for t in themes %}
+
             <option value="{{ t.id }}" {% if current_user.theme_id == t.id %}selected{% endif %}>{{ t.name }} · {{ t.mode_label }}</option>
+
             {% endfor %}
+
           </select>
+
         </div>
+
+
 
         <button type="submit" class="btn btn-accent">Lưu thay đổi</button>
+
       </form>
+
     </section>
+
   </div>
 
-  <div class="col-12 col-lg-5">
+
+
+  <div class="col-12 col-lg-5 d-flex flex-column gap-4">
+
     <section class="surface-card">
-      <h3 class="h6 fw-bold mb-3"><i class="bi bi-shield-lock me-2" style="color: var(--accent);"></i>Bảo mật mật khẩu</h3>
-      <form method="post" action="{{ url_for('auth.profile') }}">
-        <input type="hidden" name="action" value="password">
-        {% if has_password %}
-        <div class="mb-3">
-          <label for="curPw" class="form-label">Mật khẩu hiện tại</label>
-          <input type="password" id="curPw" name="current_password" class="form-control" required>
-        </div>
-        {% else %}
-        <div class="subtle-box small text-muted-theme mb-3">
-          Tài khoản tạo qua Google. Bạn có thể đặt thêm mật khẩu để đăng nhập bằng tên định danh.
-        </div>
-        {% endif %}
-        <div class="mb-3">
-          <label for="newPw" class="form-label">Mật khẩu mới</label>
-          <input type="password" id="newPw" name="new_password" class="form-control" minlength="6" required>
-        </div>
-        <div class="mb-3">
-          <label for="confPw" class="form-label">Xác nhận mật khẩu mới</label>
-          <input type="password" id="confPw" name="confirm_password" class="form-control" minlength="6" required>
-        </div>
-        <button type="submit" class="btn btn-outline-theme w-100">Cập nhật mật khẩu</button>
+
+      <h3 class="h6 fw-bold mb-3"><i class="bi bi-google me-2" style="color: var(--accent);"></i>Liên kết tài khoản Google</h3>
+
+      {% if linked_google %}
+
+      <div class="subtle-box small mb-3">
+
+        Đã liên kết với <strong>{{ google_email or current_user.email }}</strong>. Bạn có thể đăng nhập nhanh bằng Google ở mọi thiết bị.
+
+      </div>
+
+      {% if has_password %}
+
+      <form method="post" action="{{ url_for('auth.google_unlink') }}" class="m-0">
+
+        <button type="submit" class="btn btn-outline-theme btn-sm w-100">Hủy liên kết Google</button>
+
       </form>
+
+      {% else %}
+
+      <div class="small text-muted-theme">Đặt mật khẩu bên dưới nếu bạn muốn bật tùy chọn hủy liên kết Google.</div>
+
+      {% endif %}
+
+      {% elif google_enabled %}
+
+      <p class="small text-muted-theme mb-3">Liên kết tài khoản Google để đăng nhập một chạm mà không cần nhớ mật khẩu.</p>
+
+      <a href="{{ url_for('auth.google_link') }}" class="btn btn-google w-100">
+
+        <i class="bi bi-google" style="color: var(--accent);"></i>
+
+        <span>Liên kết tài khoản Google</span>
+
+      </a>
+
+      {% else %}
+
+      <div class="subtle-box small text-muted-theme">Đăng nhập Google sẽ tự động hiển thị sau khi máy chủ cấu hình OAuth 2.0.</div>
+
+      {% endif %}
+
     </section>
+
+
+
+    <section class="surface-card">
+
+      <h3 class="h6 fw-bold mb-3"><i class="bi bi-shield-lock me-2" style="color: var(--accent);"></i>Bảo mật mật khẩu</h3>
+
+      <form method="post" action="{{ url_for('auth.profile') }}">
+
+        <input type="hidden" name="action" value="password">
+
+        {% if has_password %}
+
+        <div class="mb-3">
+
+          <label for="curPw" class="form-label">Mật khẩu hiện tại</label>
+
+          <input type="password" id="curPw" name="current_password" class="form-control" required>
+
+        </div>
+
+        {% else %}
+
+        <div class="subtle-box small text-muted-theme mb-3">
+
+          Tài khoản tạo qua Google. Bạn có thể đặt thêm mật khẩu để đăng nhập bằng tên định danh.
+
+        </div>
+
+        {% endif %}
+
+        <div class="mb-3">
+
+          <label for="newPw" class="form-label">Mật khẩu mới</label>
+
+          <input type="password" id="newPw" name="new_password" class="form-control" minlength="6" required>
+
+        </div>
+
+        <div class="mb-3">
+
+          <label for="confPw" class="form-label">Xác nhận mật khẩu mới</label>
+
+          <input type="password" id="confPw" name="confirm_password" class="form-control" minlength="6" required>
+
+        </div>
+
+        <button type="submit" class="btn btn-outline-theme w-100">Cập nhật mật khẩu</button>
+
+      </form>
+
+    </section>
+
   </div>
+
 </div>
+
 {% endblock %}

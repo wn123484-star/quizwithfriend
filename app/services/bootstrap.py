@@ -48,7 +48,7 @@ def seed_default_admin(app):
         username=username,
         email=email,
         display_name=display_name,
-        avatar_seed="forest",
+        avatar_seed="fox",
         role="admin",
         theme_id="sage",
         is_active=True,
@@ -101,8 +101,8 @@ def seed_ai_config_and_keys(app):
 def seed_system_settings():
     defaults = {
         "community_min_sample_size": "5",
-        "site_title": "Đồng Điệu",
-        "site_subtitle": "Khám phá góc nhìn chung cùng bạn bè",
+        "site_title": "Tần Số",
+        "site_subtitle": "Chạm chung góc nhìn",
         "maintenance_mode": "false",
     }
     changed = False
