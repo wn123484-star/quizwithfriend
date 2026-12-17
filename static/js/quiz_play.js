@@ -2,48 +2,43 @@
   'use strict';
 
   const boot = window.DD_QUIZ_BOOT;
-  if (!boot) return;
+  if (!boot || !Array.isArray(boot.questions)) return;
 
   const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
-  const AUTO_ADVANCE_MS = 350;
-  const PENDING_QUEUE_KEY = `dd_pending_answers_${boot.attempt_uid}`;
-
   const state = {
-    questions: boot.questions || [],
-    answers: (boot.answers || []).slice(),
-    currentIndex: Math.min(Math.max(0, Number(boot.current_index) || 0), Math.max(0, (boot.questions || []).length - 1)),
+    index: Math.max(0, Math.min(Number(boot.current_index) || 0, Math.max(0, boot.questions.length - 1))),
+    answers: Array.isArray(boot.answers) ? boot.answers.slice() : new Array(boot.questions.length).fill(null),
     autoAdvance: Boolean(boot.auto_advance),
     ttsQuestion: false,
     ttsOptions: false,
-    ttsRate: 1
+    ttsRate: 1.0,
+    isSpeaking: false,
+    isSubmitting: false,
+    autoTimer: null
   };
-
-  const tts = { token: 0, audio: null, isSpeaking: false, googleBlocked: false };
-  let autoNextTimer = null;
 
   const dom = {
     progressLabel: document.getElementById('quizProgressLabel'),
+    progressFill: document.getElementById('quizProgressFill'),
     headerAnswered: document.getElementById('quizHeaderAnswered'),
     answeredLabel: document.getElementById('quizAnsweredLabel'),
-    progressFill: document.getElementById('quizProgressFill'),
+    syncBadge: document.getElementById('syncBadge'),
     syncText: document.getElementById('syncText'),
     questionStage: document.getElementById('questionStage'),
     questionText: document.getElementById('questionText'),
     optionList: document.getElementById('optionList'),
     dotNav: document.getElementById('dotNav'),
-    prevBtns: document.querySelectorAll('.js-prev-q'),
-    nextBtns: document.querySelectorAll('.js-next-q'),
-    btnToggleTtsQuestion: document.getElementById('btnToggleTtsQuestion'),
-    iconTtsQuestion: document.getElementById('iconTtsQuestion'),
-    btnToggleTtsOptions: document.getElementById('btnToggleTtsOptions'),
-    iconTtsOptions: document.getElementById('iconTtsOptions'),
+    btnToggleTtsQ: document.getElementById('btnToggleTtsQuestion'),
+    iconTtsQ: document.getElementById('iconTtsQuestion'),
+    btnToggleTtsO: document.getElementById('btnToggleTtsOptions'),
+    iconTtsO: document.getElementById('iconTtsOptions'),
     ttsRateSelect: document.getElementById('ttsRateSelect'),
-    btnToggleAutoAdvance: document.getElementById('btnToggleAutoAdvance'),
-    iconAutoAdvance: document.getElementById('iconAutoAdvance'),
-    btnSpeakQuestionNow: document.getElementById('btnSpeakQuestionNow'),
-    iconSpeakQuestionNow: document.getElementById('iconSpeakQuestionNow'),
+    btnToggleAuto: document.getElementById('btnToggleAutoAdvance'),
+    iconAuto: document.getElementById('iconAutoAdvance'),
+    btnSpeakNow: document.getElementById('btnSpeakQuestionNow'),
+    iconSpeakNow: document.getElementById('iconSpeakQuestionNow'),
     btnCopyInvite: document.getElementById('btnCopyInvitePlay'),
-    btnReset: document.getElementById('btnResetAttemptPlay')
+    btnResetAttempt: document.getElementById('btnResetAttemptPlay')
   };
 
   function escapeHtml(str) {
@@ -55,359 +50,355 @@
       .replaceAll("'", '&#39;');
   }
 
-  function setSyncLabel(text) {
-    if (dom.syncText) dom.syncText.textContent = text;
-  }
-
-  function enqueueOfflineAnswer(payload) {
-    try {
-      const list = JSON.parse(localStorage.getItem(PENDING_QUEUE_KEY) || '[]');
-      const filtered = list.filter((item) => item.question_id !== payload.question_id);
-      filtered.push(payload);
-      localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(filtered));
-    } catch {}
-  }
-
-  async function flushOfflineQueue() {
-    let list = [];
-    try {
-      list = JSON.parse(localStorage.getItem(PENDING_QUEUE_KEY) || '[]');
-    } catch { return; }
-    if (!list.length) return;
-    const remain = [];
-    for (const item of list) {
-      try {
-        const res = await fetch(`/api/attempts/${boot.attempt_uid}/answer`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(item)
-        });
-        if (!res.ok) remain.push(item);
-      } catch {
-        remain.push(item);
-      }
+  function setSyncState(status, text) {
+    if (!dom.syncText) return;
+    dom.syncText.textContent = text;
+    if (dom.syncBadge) {
+      dom.syncBadge.classList.toggle('is-error', status === 'error');
     }
-    try {
-      if (remain.length) localStorage.setItem(PENDING_QUEUE_KEY, JSON.stringify(remain));
-      else localStorage.removeItem(PENDING_QUEUE_KEY);
-    } catch {}
-    if (!remain.length) setSyncLabel('Đã lưu trên máy chủ');
-  }
-
-  async function persistAnswer(questionId, optionIndex, currentIndex) {
-    const payload = {
-      question_id: questionId,
-      option_index: optionIndex,
-      current_index: currentIndex,
-      used_tts: state.ttsQuestion || state.ttsOptions,
-      used_auto_advance: state.autoAdvance
-    };
-    setSyncLabel('Đang lưu...');
-    try {
-      const res = await fetch(`/api/attempts/${boot.attempt_uid}/answer`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
-      });
-      if (!res.ok) throw new Error('save_failed');
-      setSyncLabel('Đã lưu trên máy chủ');
-      flushOfflineQueue();
-    } catch {
-      enqueueOfflineAnswer(payload);
-      setSyncLabel('Lưu tạm cục bộ (sẽ đồng bộ lại)');
-    }
-  }
-
-  function setSpeakingIndicator(active) {
-    tts.isSpeaking = active;
-    if (dom.btnSpeakQuestionNow) dom.btnSpeakQuestionNow.classList.toggle('speaking', active);
-    if (dom.iconSpeakQuestionNow) dom.iconSpeakQuestionNow.className = active ? 'bi bi-stop-fill' : 'bi bi-volume-up';
   }
 
   function stopSpeech() {
-    tts.token++;
-    if (tts.audio) {
-      try { tts.audio.pause(); tts.audio.removeAttribute('src'); tts.audio.load(); } catch {}
-      tts.audio = null;
-    }
     if ('speechSynthesis' in window) {
       try { window.speechSynthesis.cancel(); } catch {}
     }
-    setSpeakingIndicator(false);
+    state.isSpeaking = false;
+    if (dom.btnSpeakNow) dom.btnSpeakNow.classList.remove('speaking');
+    if (dom.iconSpeakNow) dom.iconSpeakNow.className = 'bi bi-volume-up';
   }
 
-  function playGoogleTts(text, rate, token) {
-    return new Promise((resolve, reject) => {
-      if (token !== tts.token) return resolve();
-      const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=vi&client=tw-ob&q=${encodeURIComponent(text.slice(0, 180))}`;
-      const audio = new Audio();
-      tts.audio = audio;
-      let doneFlag = false;
-      const done = (err) => {
-        if (doneFlag) return;
-        doneFlag = true;
-        clearTimeout(tm);
-        if (tts.audio === audio) tts.audio = null;
-        if (err) reject(err); else resolve();
-      };
-      const tm = setTimeout(() => done(new Error('timeout')), 3800);
-      audio.onended = () => done(null);
-      audio.onerror = () => done(new Error('err'));
-      audio.src = url;
-      audio.playbackRate = rate;
-      const p = audio.play();
-      if (p && p.catch) p.catch((e) => done(e));
-    });
-  }
-
-  function playWebSpeech(text, rate, token) {
-    return new Promise((resolve, reject) => {
-      if (token !== tts.token) return resolve();
-      if (!('speechSynthesis' in window)) return reject(new Error('unsupported'));
+  function speakText(text) {
+    if (!('speechSynthesis' in window) || !text) return;
+    stopSpeech();
+    try {
       const utter = new SpeechSynthesisUtterance(text);
       utter.lang = 'vi-VN';
-      utter.rate = rate;
-      utter.onend = () => resolve();
-      utter.onerror = () => resolve();
+      utter.rate = state.ttsRate;
+      utter.onstart = () => {
+        state.isSpeaking = true;
+        if (dom.btnSpeakNow) dom.btnSpeakNow.classList.add('speaking');
+        if (dom.iconSpeakNow) dom.iconSpeakNow.className = 'bi bi-stop-fill';
+      };
+      utter.onend = () => stopSpeech();
+      utter.onerror = () => stopSpeech();
       window.speechSynthesis.speak(utter);
-    });
+    } catch {}
   }
 
-  async function speakTexts(list) {
-    stopSpeech();
-    const token = tts.token;
-    if (!list.length) return;
-    setSpeakingIndicator(true);
-    for (const chunk of list) {
-      if (token !== tts.token) break;
-      let played = false;
-      if (navigator.onLine && !tts.googleBlocked) {
-        try { await playGoogleTts(chunk, state.ttsRate, token); played = true; }
-        catch { tts.googleBlocked = true; }
-      }
-      if (!played && token === tts.token) {
-        try { await playWebSpeech(chunk, state.ttsRate, token); } catch { break; }
-      }
-    }
-    if (token === tts.token) setSpeakingIndicator(false);
-  }
-
-  function speakCurrentBySettings() {
-    const q = state.questions[state.currentIndex];
+  function speakCurrentQuestion(forceAll = false) {
+    const q = boot.questions[state.index];
     if (!q) return;
-    const queue = [];
-    if (state.ttsQuestion) queue.push(q.question);
-    if (state.ttsOptions) {
-      q.options.forEach((opt, i) => queue.push(`Phương án ${LETTERS[i] || (i + 1)}. ${opt}`));
+    let speech = '';
+    if (forceAll || state.ttsQuestion) {
+      speech += `Câu ${state.index + 1}. ${q.question}. `;
     }
-    if (queue.length) speakTexts(queue);
-    else stopSpeech();
+    if (forceAll || state.ttsOptions) {
+      (q.options || []).forEach((opt, i) => {
+        speech += `Phương án ${LETTERS[i]}. ${opt}. `;
+      });
+    }
+    if (speech.trim()) speakText(speech.trim());
   }
 
   function updateToolbarUi() {
-    dom.btnToggleTtsQuestion.classList.toggle('active', state.ttsQuestion);
-    dom.iconTtsQuestion.className = state.ttsQuestion ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute';
-    dom.btnToggleTtsOptions.classList.toggle('active', state.ttsOptions);
-    dom.iconTtsOptions.className = state.ttsOptions ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute';
-    dom.ttsRateSelect.style.display = (state.ttsQuestion || state.ttsOptions) ? 'inline-block' : 'none';
-    dom.btnToggleAutoAdvance.classList.toggle('active', state.autoAdvance);
-    dom.iconAutoAdvance.className = state.autoAdvance ? 'bi bi-fast-forward-circle-fill' : 'bi bi-fast-forward-circle';
+    if (dom.btnToggleTtsQ) dom.btnToggleTtsQ.classList.toggle('active', state.ttsQuestion);
+    if (dom.iconTtsQ) dom.iconTtsQ.className = state.ttsQuestion ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute';
+    if (dom.btnToggleTtsO) dom.btnToggleTtsO.classList.toggle('active', state.ttsOptions);
+    if (dom.iconTtsO) dom.iconTtsO.className = state.ttsOptions ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute';
+    if (dom.ttsRateSelect) dom.ttsRateSelect.style.display = (state.ttsQuestion || state.ttsOptions) ? 'inline-block' : 'none';
+    if (dom.btnToggleAuto) dom.btnToggleAuto.classList.toggle('active', state.autoAdvance);
+    if (dom.iconAuto) dom.iconAuto.className = state.autoAdvance ? 'bi bi-fast-forward-circle-fill' : 'bi bi-fast-forward-circle';
   }
 
-  function goToQuestion(newIdx) {
-    clearTimeout(autoNextTimer);
-    stopSpeech();
-    state.currentIndex = newIdx;
-    renderQuestion(true, true);
+  function countAnswered() {
+    return state.answers.filter((a) => a !== null && a !== undefined).length;
   }
 
-  function selectOptionAt(optIdx) {
-    const total = state.questions.length;
-    const idx = state.currentIndex;
-    const q = state.questions[idx];
-    if (!q || optIdx < 0 || optIdx >= q.options.length) return;
-    clearTimeout(autoNextTimer);
-    stopSpeech();
-    state.answers[idx] = optIdx;
-    const willAutoNext = state.autoAdvance && idx < total - 1;
-    renderQuestion(false, false, willAutoNext ? optIdx : -1);
-    persistAnswer(q.id, optIdx, willAutoNext ? idx + 1 : idx);
-    if (willAutoNext) {
-      autoNextTimer = setTimeout(() => {
-        if (state.currentIndex === idx) goToQuestion(idx + 1);
-      }, AUTO_ADVANCE_MS);
-    }
+  function renderDots() {
+    if (!dom.dotNav) return;
+    dom.dotNav.innerHTML = boot.questions.map((_, i) => {
+      const answered = state.answers[i] !== null && state.answers[i] !== undefined;
+      const cls = ['dot-item'];
+      if (answered) cls.push('answered');
+      if (i === state.index) cls.push('current');
+      return `<button type="button" class="${cls.join(' ')}" data-q-idx="${i}">${i + 1}</button>`;
+    }).join('');
+    dom.dotNav.querySelectorAll('[data-q-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.getAttribute('data-q-idx'));
+        if (!Number.isNaN(idx)) goToQuestion(idx);
+      });
+    });
   }
 
-  function renderQuestion(triggerSpeech = false, animateStage = false, autoOptIdx = -1) {
-    const total = state.questions.length;
-    const idx = state.currentIndex;
-    const q = state.questions[idx];
+  function renderQuestion() {
+    const total = boot.questions.length;
+    const q = boot.questions[state.index];
     if (!q) return;
 
-    if (animateStage && dom.questionStage) {
-      dom.questionStage.classList.remove('question-stage');
-      void dom.questionStage.offsetWidth;
-      dom.questionStage.classList.add('question-stage');
+    const answered = countAnswered();
+    const pct = total ? Math.round(((state.index + 1) / total) * 100) : 0;
+
+    if (dom.progressLabel) dom.progressLabel.textContent = `Câu ${state.index + 1} / ${total}`;
+    if (dom.progressFill) dom.progressFill.style.width = `${pct}%`;
+    if (dom.headerAnswered) dom.headerAnswered.textContent = `Đã trả lời ${answered} / ${total}`;
+    if (dom.answeredLabel) dom.answeredLabel.textContent = `${answered} / ${total}`;
+
+    if (dom.questionText) dom.questionText.textContent = q.question;
+
+    const selectedIdx = state.answers[state.index];
+    const opts = q.options || [];
+    if (dom.optionList) {
+      dom.optionList.classList.toggle('grid-2col', opts.length >= 4);
+      dom.optionList.innerHTML = opts.map((optText, i) => `
+        <button type="button" class="option-btn ${selectedIdx === i ? 'selected' : ''}" data-opt-idx="${i}">
+          <span class="option-key">${LETTERS[i]}</span>
+          <span class="flex-fill">${escapeHtml(optText)}</span>
+          <span class="opt-speak-btn" data-speak-opt="${i}" title="Nghe phương án ${LETTERS[i]}"><i class="bi bi-volume-up"></i></span>
+        </button>
+      `).join('');
+
+      dom.optionList.querySelectorAll('[data-opt-idx]').forEach((btn) => {
+        btn.addEventListener('click', (ev) => {
+          const speakTarget = ev.target.closest('[data-speak-opt]');
+          if (speakTarget) {
+            ev.stopPropagation();
+            const oi = Number(speakTarget.getAttribute('data-speak-opt'));
+            speakText(`Phương án ${LETTERS[oi]}. ${opts[oi]}`);
+            return;
+          }
+          const oi = Number(btn.getAttribute('data-opt-idx'));
+          selectOption(oi, btn);
+        });
+      });
     }
 
-    const answeredCount = state.answers.filter((a) => a !== null && a !== undefined).length;
-    dom.progressLabel.textContent = `Câu ${idx + 1} / ${total}`;
-    dom.headerAnswered.textContent = `Đã trả lời ${answeredCount} / ${total}`;
-    dom.answeredLabel.textContent = `${answeredCount} / ${total}`;
-    dom.progressFill.style.width = `${((idx + 1) / total) * 100}%`;
-    dom.questionText.textContent = q.question;
-
-    dom.optionList.classList.toggle('grid-2col', q.options.length >= 4);
-    dom.optionList.innerHTML = '';
-    q.options.forEach((optText, optIdx) => {
-      const isSelected = state.answers[idx] === optIdx;
-      const letter = LETTERS[optIdx] || (optIdx + 1);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'option-btn' + (isSelected ? ' selected' : '') + (autoOptIdx === optIdx ? ' auto-advancing' : '');
-      btn.innerHTML = `<span class="option-key">${isSelected ? '<i class="bi bi-check-lg"></i>' : letter}</span><span class="flex-grow-1">${escapeHtml(optText)}</span><span class="opt-speak-btn" role="button" tabindex="0" title="Nghe đọc phương án ${letter}"><i class="bi bi-volume-up"></i></span>`;
-      const sp = btn.querySelector('.opt-speak-btn');
-      sp.addEventListener('click', (ev) => { ev.stopPropagation(); speakTexts([`Phương án ${letter}. ${optText}`]); });
-      btn.addEventListener('click', () => selectOptionAt(optIdx));
-      dom.optionList.appendChild(btn);
+    const isLast = state.index === total - 1;
+    document.querySelectorAll('.js-prev-q').forEach((b) => { b.disabled = state.index <= 0; });
+    document.querySelectorAll('.js-next-label').forEach((el) => {
+      el.textContent = isLast ? 'Hoàn tất' : 'Câu tiếp';
+    });
+    document.querySelectorAll('.js-next-icon').forEach((el) => {
+      el.className = isLast ? 'bi bi-check2-circle js-next-icon' : 'bi bi-arrow-right js-next-icon';
     });
 
-    dom.dotNav.innerHTML = '';
-    state.questions.forEach((_, dotIdx) => {
-      const dot = document.createElement('button');
-      dot.type = 'button';
-      dot.className = 'dot-item';
-      if (dotIdx === idx) dot.classList.add('current');
-      else if (state.answers[dotIdx] !== null && state.answers[dotIdx] !== undefined) dot.classList.add('answered');
-      dot.textContent = dotIdx + 1;
-      dot.addEventListener('click', () => goToQuestion(dotIdx));
-      dom.dotNav.appendChild(dot);
-    });
-
-    dom.prevBtns.forEach((b) => { b.disabled = idx === 0; });
-    const isLast = idx === total - 1;
-    dom.nextBtns.forEach((b) => {
-      const lbl = b.querySelector('.js-next-label');
-      const ico = b.querySelector('.js-next-icon');
-      if (lbl) lbl.textContent = isLast ? 'Hoàn tất & Xem kết quả' : 'Câu tiếp';
-      if (ico) ico.className = isLast ? 'bi bi-check2-all js-next-icon' : 'bi bi-arrow-right js-next-icon';
-    });
-
-    if (triggerSpeech) speakCurrentBySettings();
-  }
-
-  async function finishQuiz() {
-    clearTimeout(autoNextTimer);
-    stopSpeech();
-    await flushOfflineQueue();
-    const missingIdx = state.answers.findIndex((a) => a === null || a === undefined);
-    if (missingIdx !== -1) {
-      goToQuestion(missingIdx);
-      window.ddShowToast(`Bạn còn câu ${missingIdx + 1} chưa chọn phương án.`, 'bi-exclamation-circle');
-      return;
-    }
-    try {
-      const res = await fetch(`/api/attempts/${boot.attempt_uid}/complete`, { method: 'POST' });
-      const data = await res.json();
-      if (!data.ok) {
-        if (typeof data.missing_index === 'number') goToQuestion(data.missing_index);
-        window.ddShowToast(data.error || 'Chưa thể hoàn tất lượt trả lời.', 'bi-exclamation-triangle');
-        return;
-      }
-      window.location.href = data.result_url;
-    } catch {
-      window.ddShowToast('Kết nối máy chủ gián đoạn, vui lòng bấm hoàn tất lại.', 'bi-wifi-off');
+    renderDots();
+    if (state.ttsQuestion || state.ttsOptions) {
+      speakCurrentQuestion(false);
     }
   }
 
-  dom.prevBtns.forEach((b) => b.addEventListener('click', () => { if (state.currentIndex > 0) goToQuestion(state.currentIndex - 1); }));
-  dom.nextBtns.forEach((b) => b.addEventListener('click', () => {
-    if (state.currentIndex < state.questions.length - 1) goToQuestion(state.currentIndex + 1);
-    else finishQuiz();
-  }));
-
-  dom.btnToggleTtsQuestion.addEventListener('click', () => {
-    state.ttsQuestion = !state.ttsQuestion;
-    updateToolbarUi();
-    if (state.ttsQuestion) speakCurrentBySettings();
-    else if (!state.ttsOptions) stopSpeech();
-  });
-
-  dom.btnToggleTtsOptions.addEventListener('click', () => {
-    state.ttsOptions = !state.ttsOptions;
-    updateToolbarUi();
-    if (state.ttsOptions) speakCurrentBySettings();
-    else if (!state.ttsQuestion) stopSpeech();
-  });
-
-  dom.ttsRateSelect.addEventListener('change', () => {
-    state.ttsRate = parseFloat(dom.ttsRateSelect.value) || 1;
-    if (state.ttsQuestion || state.ttsOptions) speakCurrentBySettings();
-  });
-
-  dom.btnToggleAutoAdvance.addEventListener('click', () => {
-    state.autoAdvance = !state.autoAdvance;
-    if (!state.autoAdvance) clearTimeout(autoNextTimer);
-    updateToolbarUi();
-    window.ddShowToast(state.autoAdvance ? 'Đã bật tự động chuyển câu.' : 'Đã tắt tự động chuyển câu.', 'bi-fast-forward-circle');
-  });
-
-  dom.btnSpeakQuestionNow.addEventListener('click', () => {
-    if (tts.isSpeaking) { stopSpeech(); return; }
-    const q = state.questions[state.currentIndex];
-    if (q) speakTexts([q.question]);
-  });
-
-  dom.btnCopyInvite.addEventListener('click', async () => {
-    const inviteText = `Cùng trả lời bộ câu hỏi Đồng Điệu (Mã ${boot.seed_code}) với mình nhé!
-${boot.invite_url}`;
+  async function persistAnswer(questionId, optionIndex) {
+    setSyncState('saving', 'Đang lưu...');
     try {
-      await navigator.clipboard.writeText(inviteText);
-      window.ddShowToast('Đã sao chép lời mời kèm liên kết để gửi bạn bè.');
-    } catch {
-      prompt('Sao chép liên kết mời:', boot.invite_url);
-    }
-  });
-
-  dom.btnReset.addEventListener('click', async () => {
-    if (!confirm('Xóa các lựa chọn trong lượt này và làm lại từ câu 1?')) return;
-    try {
-      const res = await fetch(`/api/attempts/${boot.attempt_uid}/reset`, { method: 'POST' });
+      const res = await fetch(`/api/attempts/${encodeURIComponent(boot.attempt_uid)}/answer`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question_id: questionId,
+          option_index: optionIndex,
+          current_index: state.index,
+          used_tts: state.ttsQuestion || state.ttsOptions,
+          used_auto_advance: state.autoAdvance
+        })
+      });
       const data = await res.json();
       if (data.ok) {
-        state.answers = new Array(state.questions.length).fill(null);
-        state.currentIndex = 0;
-        localStorage.removeItem(PENDING_QUEUE_KEY);
-        renderQuestion(false, true);
-        window.ddShowToast('Đã đặt lại lượt trả lời về câu đầu tiên.');
+        setSyncState('saved', 'Đã lưu');
+      } else {
+        setSyncState('error', 'Chưa lưu');
       }
-    } catch {}
-  });
+    } catch {
+      setSyncState('error', 'Mất kết nối');
+    }
+  }
 
-  document.addEventListener('keydown', (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const tag = document.activeElement ? document.activeElement.tagName : '';
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    const q = state.questions[state.currentIndex];
+  function selectOption(optIdx, btnEl) {
+    if (state.autoTimer) {
+      clearTimeout(state.autoTimer);
+      state.autoTimer = null;
+    }
+    const q = boot.questions[state.index];
     if (!q) return;
-    const lower = e.key.toLowerCase();
-    if (e.key === 'ArrowRight') { e.preventDefault(); if (state.currentIndex < state.questions.length - 1) goToQuestion(state.currentIndex + 1); return; }
-    if (e.key === 'ArrowLeft' || e.key === 'Backspace') { e.preventDefault(); if (state.currentIndex > 0) goToQuestion(state.currentIndex - 1); return; }
-    if (e.key === 'Enter') { e.preventDefault(); if (state.currentIndex < state.questions.length - 1) goToQuestion(state.currentIndex + 1); else finishQuiz(); return; }
-    if (e.code === 'Space' || e.key === ' ') { e.preventDefault(); dom.btnSpeakQuestionNow.click(); return; }
-    if (e.key === 'Escape') { e.preventDefault(); stopSpeech(); return; }
-    if (lower === 'r') { e.preventDefault(); dom.btnToggleTtsQuestion.click(); return; }
-    if (lower === 'o') { e.preventDefault(); dom.btnToggleTtsOptions.click(); return; }
-    if (lower === 'g') { e.preventDefault(); dom.btnToggleAutoAdvance.click(); return; }
-    const num = parseInt(e.key, 10);
-    if (num >= 1 && num <= q.options.length) { e.preventDefault(); selectOptionAt(num - 1); return; }
-    const lIdx = LETTERS.indexOf(e.key.toUpperCase());
-    if (lIdx >= 0 && lIdx < q.options.length) { e.preventDefault(); selectOptionAt(lIdx); }
+
+    state.answers[state.index] = optIdx;
+    persistAnswer(q.id, optIdx);
+
+    if (dom.optionList) {
+      dom.optionList.querySelectorAll('.option-btn').forEach((b, idx) => {
+        b.classList.toggle('selected', idx === optIdx);
+        b.classList.remove('auto-advancing');
+      });
+    }
+    const answered = countAnswered();
+    const total = boot.questions.length;
+    if (dom.headerAnswered) dom.headerAnswered.textContent = `Đã trả lời ${answered} / ${total}`;
+    if (dom.answeredLabel) dom.answeredLabel.textContent = `${answered} / ${total}`;
+    renderDots();
+
+    if (state.autoAdvance && state.index < total - 1) {
+      if (btnEl) btnEl.classList.add('auto-advancing');
+      state.autoTimer = setTimeout(() => {
+        goToQuestion(state.index + 1);
+      }, 350);
+    }
+  }
+
+  function goToQuestion(nextIndex) {
+    if (state.autoTimer) {
+      clearTimeout(state.autoTimer);
+      state.autoTimer = null;
+    }
+    stopSpeech();
+    const total = boot.questions.length;
+    state.index = Math.max(0, Math.min(nextIndex, total - 1));
+    renderQuestion();
+  }
+
+  async function completeAttemptNow() {
+    if (state.isSubmitting) return;
+    const missingIdx = state.answers.findIndex((a) => a === null || a === undefined);
+    if (missingIdx >= 0) {
+      window.ddShowToast(`Bạn còn câu ${missingIdx + 1} chưa chọn phương án.`, 'bi-exclamation-circle');
+      goToQuestion(missingIdx);
+      return;
+    }
+    state.isSubmitting = true;
+    setSyncState('saving', 'Đang hoàn tất...');
+    try {
+      const res = await fetch(`/api/attempts/${encodeURIComponent(boot.attempt_uid)}/complete`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      const data = await res.json();
+      if (data.ok && data.result_url) {
+        window.location.href = data.result_url;
+        return;
+      }
+      window.ddShowToast(data.error || 'Chưa thể hoàn tất lượt này.', 'bi-exclamation-triangle');
+      if (typeof data.missing_index === 'number') goToQuestion(data.missing_index);
+    } catch {
+      window.ddShowToast('Lỗi kết nối máy chủ, vui lòng thử lại.', 'bi-wifi-off');
+    } finally {
+      state.isSubmitting = false;
+      setSyncState('saved', 'Đã lưu');
+    }
+  }
+
+  document.querySelectorAll('.js-prev-q').forEach((btn) => {
+    btn.addEventListener('click', () => goToQuestion(state.index - 1));
   });
 
-  window.addEventListener('online', flushOfflineQueue);
+  document.querySelectorAll('.js-next-q').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (state.index === boot.questions.length - 1) completeAttemptNow();
+      else goToQuestion(state.index + 1);
+    });
+  });
+
+  if (dom.btnToggleTtsQ) {
+    dom.btnToggleTtsQ.addEventListener('click', () => {
+      state.ttsQuestion = !state.ttsQuestion;
+      updateToolbarUi();
+      if (state.ttsQuestion) speakCurrentQuestion(false);
+      else stopSpeech();
+    });
+  }
+
+  if (dom.btnToggleTtsO) {
+    dom.btnToggleTtsO.addEventListener('click', () => {
+      state.ttsOptions = !state.ttsOptions;
+      updateToolbarUi();
+      if (state.ttsOptions) speakCurrentQuestion(false);
+      else stopSpeech();
+    });
+  }
+
+  if (dom.ttsRateSelect) {
+    dom.ttsRateSelect.addEventListener('change', () => {
+      state.ttsRate = Number(dom.ttsRateSelect.value) || 1.0;
+    });
+  }
+
+  if (dom.btnToggleAuto) {
+    dom.btnToggleAuto.addEventListener('click', () => {
+      state.autoAdvance = !state.autoAdvance;
+      updateToolbarUi();
+      window.ddShowToast(state.autoAdvance ? 'Đã bật tự động chuyển câu.' : 'Đã tắt tự động chuyển câu.');
+    });
+  }
+
+  if (dom.btnSpeakNow) {
+    dom.btnSpeakNow.addEventListener('click', () => {
+      if (state.isSpeaking) stopSpeech();
+      else speakCurrentQuestion(true);
+    });
+  }
+
+  if (dom.btnCopyInvite) {
+    dom.btnCopyInvite.addEventListener('click', async () => {
+      const text = `Cùng trả lời bộ câu hỏi Tần Số · Mã ${boot.seed_code}\n${boot.invite_url}`;
+      try {
+        await navigator.clipboard.writeText(text);
+        window.ddShowToast('Đã sao chép liên kết mời.');
+      } catch {
+        prompt('Sao chép liên kết mời:', boot.invite_url);
+      }
+    });
+  }
+
+  if (dom.btnResetAttempt) {
+    dom.btnResetAttempt.addEventListener('click', async () => {
+      if (!confirm('Xóa toàn bộ phương án đã chọn của lượt này để làm lại từ đầu?')) return;
+      try {
+        const res = await fetch(`/api/attempts/${encodeURIComponent(boot.attempt_uid)}/reset`, { method: 'POST' });
+        const data = await res.json();
+        if (data.ok) {
+          state.answers = new Array(boot.questions.length).fill(null);
+          goToQuestion(0);
+          setSyncState('saved', 'Đã lưu');
+          window.ddShowToast('Đã đặt lại lượt làm bài.');
+        }
+      } catch {}
+    });
+  }
+
+  document.addEventListener('keydown', (ev) => {
+    const tag = (ev.target && ev.target.tagName) ? ev.target.tagName.toLowerCase() : '';
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+    const k = ev.key.toLowerCase();
+    const optsLen = (boot.questions[state.index] && boot.questions[state.index].options)
+      ? boot.questions[state.index].options.length
+      : 0;
+
+    if (['a', 'b', 'c', 'd', 'e', 'f'].includes(k)) {
+      const idx = k.charCodeAt(0) - 97;
+      if (idx < optsLen) selectOption(idx, dom.optionList?.querySelector(`[data-opt-idx="${idx}"]`));
+    } else if (['1', '2', '3', '4', '5', '6'].includes(k)) {
+      const idx = Number(k) - 1;
+      if (idx < optsLen) selectOption(idx, dom.optionList?.querySelector(`[data-opt-idx="${idx}"]`));
+    } else if (ev.key === 'ArrowLeft') {
+      ev.preventDefault();
+      goToQuestion(state.index - 1);
+    } else if (ev.key === 'ArrowRight' || ev.key === 'Enter') {
+      ev.preventDefault();
+      if (state.index === boot.questions.length - 1) completeAttemptNow();
+      else goToQuestion(state.index + 1);
+    } else if (ev.code === 'Space') {
+      ev.preventDefault();
+      if (state.isSpeaking) stopSpeech();
+      else speakCurrentQuestion(true);
+    } else if (k === 'r' && dom.btnToggleTtsQ) {
+      dom.btnToggleTtsQ.click();
+    } else if (k === 'o' && dom.btnToggleTtsO) {
+      dom.btnToggleTtsO.click();
+    } else if (k === 'g' && dom.btnToggleAuto) {
+      dom.btnToggleAuto.click();
+    }
+  });
+
   updateToolbarUi();
-  renderQuestion(false, false);
-  flushOfflineQueue();
+  setSyncState('saved', 'Đã lưu');
+  renderQuestion();
 })();
