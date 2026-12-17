@@ -8,10 +8,18 @@ from app.models.system import AIApiKey, AIConfig, AIEvaluation
 from app.utils.crypto import decrypt_secret
 
 GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+NON_CHAT_MODEL_KEYWORDS = ("whisper", "tts", "guard", "orpheus", "safeguard", "distil-whisper")
 
 
 def utcnow():
     return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _is_chat_model_id(model_id):
+    low = str(model_id or "").strip().lower()
+    if not low:
+        return False
+    return not any(kw in low for kw in NON_CHAT_MODEL_KEYWORDS)
 
 
 def get_ai_config():
@@ -73,47 +81,143 @@ def _decrypt_key(key_obj):
     return decrypt_secret(key_obj.encrypted_key, secret)
 
 
-def test_groq_api_key(key_obj):
+def _run_chat_probe(raw_key, model_name, prompt_text=None):
+    prompt = str(prompt_text or "").strip() or (
+        "Hãy viết 1 câu nhận xét ngắn gọn, ấm áp bằng tiếng Việt cho hai người bạn đạt 80% độ đồng điệu."
+    )
+    t0 = time.perf_counter()
+    resp = requests.post(
+        f"{GROQ_BASE_URL}/chat/completions",
+        headers={
+            "Authorization": f"Bearer {raw_key}",
+            "Content-Type": "application/json",
+        },
+        json={
+            "model": model_name,
+            "temperature": 0.5,
+            "max_tokens": 180,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": "Bạn là biên tập viên tiếng Việt ngắn gọn, tự nhiên. Không nhắc đến AI hay Groq.",
+                },
+                {"role": "user", "content": prompt},
+            ],
+        },
+        timeout=18,
+    )
+    latency_ms = int((time.perf_counter() - t0) * 1000)
+    if resp.status_code != 200:
+        return False, "", latency_ms, 0, f"HTTP {resp.status_code}: {resp.text[:180]}"
+
+    body = resp.json() or {}
+    content = str((((body.get("choices") or [{}])[0]).get("message") or {}).get("content") or "").strip()
+    usage = body.get("usage") or {}
+    total_tokens = int(usage.get("total_tokens") or 0)
+    return True, content, latency_ms, total_tokens, ""
+
+
+def test_groq_api_key(key_obj, run_chat_test=True):
     raw_key = _decrypt_key(key_obj)
     if not raw_key:
         key_obj.last_test_status = "error"
         key_obj.last_test_message = "Không giải mã được khóa API."
         key_obj.last_tested_at = utcnow()
         db.session.commit()
-        return False, key_obj.last_test_message, [], 0
+        return {
+            "ok": False,
+            "message": key_obj.last_test_message,
+            "models": [],
+            "latency_ms": 0,
+            "tested_model": "",
+            "sample_output": "",
+            "total_tokens": 0,
+        }
 
     t0 = time.perf_counter()
     try:
         resp = requests.get(
             f"{GROQ_BASE_URL}/models",
             headers={"Authorization": f"Bearer {raw_key}"},
-            timeout=10,
+            timeout=12,
         )
-        latency_ms = int((time.perf_counter() - t0) * 1000)
-        if resp.status_code == 200:
-            data = resp.json() or {}
-            models = sorted(
-                {
-                    str(m.get("id")).strip()
-                    for m in (data.get("data") or [])
-                    if m.get("id") and "whisper" not in str(m.get("id")).lower()
-                }
-            )
-            key_obj.last_test_status = "ok"
-            key_obj.last_test_message = f"Kết nối thành công ({len(models)} mô hình khả dụng)."
-            key_obj.last_latency_ms = latency_ms
+        list_latency = int((time.perf_counter() - t0) * 1000)
+        if resp.status_code != 200:
+            err_msg = f"HTTP {resp.status_code}: {resp.text[:160]}"
+            key_obj.last_test_status = "error"
+            key_obj.last_test_message = err_msg
+            key_obj.last_latency_ms = list_latency
             key_obj.last_tested_at = utcnow()
-            key_obj.cooldown_until = None
             db.session.commit()
-            return True, key_obj.last_test_message, models, latency_ms
+            return {
+                "ok": False,
+                "message": err_msg,
+                "models": [],
+                "latency_ms": list_latency,
+                "tested_model": "",
+                "sample_output": "",
+                "total_tokens": 0,
+            }
 
-        err_msg = f"HTTP {resp.status_code}: {resp.text[:160]}"
-        key_obj.last_test_status = "error"
-        key_obj.last_test_message = err_msg
-        key_obj.last_latency_ms = latency_ms
+        data = resp.json() or {}
+        models = sorted(
+            {
+                str(m.get("id")).strip()
+                for m in (data.get("data") or [])
+                if _is_chat_model_id(m.get("id"))
+            }
+        )
+
+        cfg = get_ai_config()
+        if models:
+            cfg.available_models_json = json.dumps(models, ensure_ascii=False)
+            if cfg.primary_model not in models:
+                cfg.primary_model = models[0]
+            if cfg.fallback_model not in models:
+                cfg.fallback_model = models[1] if len(models) > 1 else models[0]
+            cfg.updated_at = utcnow()
+
+        tested_model = cfg.primary_model if cfg.primary_model in models else (models[0] if models else cfg.primary_model)
+        sample_output = ""
+        total_tokens = 0
+        final_latency = list_latency
+
+        if run_chat_test and tested_model:
+            chat_ok, output_text, chat_latency, tokens, chat_err = _run_chat_probe(raw_key, tested_model)
+            final_latency = chat_latency
+            total_tokens = tokens
+            if not chat_ok:
+                key_obj.last_test_status = "error"
+                key_obj.last_test_message = f"Lấy được {len(models)} mô hình nhưng gọi thử {tested_model} lỗi: {chat_err}"
+                key_obj.last_latency_ms = final_latency
+                key_obj.last_tested_at = utcnow()
+                db.session.commit()
+                return {
+                    "ok": False,
+                    "message": key_obj.last_test_message,
+                    "models": models,
+                    "latency_ms": final_latency,
+                    "tested_model": tested_model,
+                    "sample_output": "",
+                    "total_tokens": 0,
+                }
+            sample_output = output_text
+
+        key_obj.last_test_status = "ok"
+        key_obj.last_test_message = f"OK · {len(models)} mô hình chat khả dụng · Đã gọi thử {tested_model}."
+        key_obj.last_latency_ms = final_latency
         key_obj.last_tested_at = utcnow()
+        key_obj.cooldown_until = None
         db.session.commit()
-        return False, err_msg, [], latency_ms
+        return {
+            "ok": True,
+            "message": key_obj.last_test_message,
+            "models": models,
+            "latency_ms": final_latency,
+            "tested_model": tested_model,
+            "sample_output": sample_output,
+            "total_tokens": total_tokens,
+        }
     except Exception as exc:
         latency_ms = int((time.perf_counter() - t0) * 1000)
         key_obj.last_test_status = "error"
@@ -121,7 +225,56 @@ def test_groq_api_key(key_obj):
         key_obj.last_latency_ms = latency_ms
         key_obj.last_tested_at = utcnow()
         db.session.commit()
-        return False, key_obj.last_test_message, [], latency_ms
+        return {
+            "ok": False,
+            "message": key_obj.last_test_message,
+            "models": [],
+            "latency_ms": latency_ms,
+            "tested_model": "",
+            "sample_output": "",
+            "total_tokens": 0,
+        }
+
+
+def run_admin_test_prompt(model_name=None, prompt_text=None):
+    cfg = get_ai_config()
+    target_model = str(model_name or cfg.primary_model or "").strip()
+    if not target_model:
+        return {"ok": False, "error": "Chưa chọn mô hình để chạy thử."}
+
+    keys = list_ready_groq_keys(cfg)
+    if not keys:
+        keys = AIApiKey.query.filter_by(provider="groq", is_active=True).all()
+    if not keys:
+        return {"ok": False, "error": "Chưa có Groq API Key nào đang bật."}
+
+    last_err = "Không thể kết nối Groq."
+    for key_obj in keys:
+        raw_key = _decrypt_key(key_obj)
+        if not raw_key:
+            continue
+        try:
+            ok, output_text, latency_ms, total_tokens, err = _run_chat_probe(raw_key, target_model, prompt_text=prompt_text)
+            if ok:
+                _reset_daily_usage_if_needed(key_obj)
+                key_obj.usage_today += 1
+                key_obj.usage_total += 1
+                key_obj.last_used_at = utcnow()
+                key_obj.last_latency_ms = latency_ms
+                key_obj.last_test_status = "ok"
+                db.session.commit()
+                return {
+                    "ok": True,
+                    "model": target_model,
+                    "key_label": key_obj.label,
+                    "latency_ms": latency_ms,
+                    "total_tokens": total_tokens,
+                    "output": output_text,
+                }
+            last_err = err
+        except Exception as exc:
+            last_err = str(exc)[:200]
+    return {"ok": False, "error": last_err}
 
 
 def fetch_and_save_groq_models():
@@ -133,12 +286,9 @@ def fetch_and_save_groq_models():
         return False, [], "Chưa có Groq API Key nào đang hoạt động."
 
     for key_obj in keys:
-        ok, msg, models, _ = test_groq_api_key(key_obj)
-        if ok and models:
-            cfg.available_models_json = json.dumps(models, ensure_ascii=False)
-            cfg.updated_at = utcnow()
-            db.session.commit()
-            return True, models, None
+        res = test_groq_api_key(key_obj, run_chat_test=False)
+        if res["ok"] and res["models"]:
+            return True, res["models"], None
     return False, [], "Không thể tải danh sách mô hình từ các key hiện có."
 
 

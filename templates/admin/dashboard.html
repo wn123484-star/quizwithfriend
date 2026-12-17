@@ -25,7 +25,9 @@
     <button type="button" class="admin-tab-btn active js-admin-tab" data-tab="overview"><i class="bi bi-speedometer2"></i><span>Tổng quan 6 trụ cột</span></button>
     <button type="button" class="admin-tab-btn js-admin-tab" data-tab="questions"><i class="bi bi-database"></i><span>Ngân hàng câu hỏi</span></button>
     <button type="button" class="admin-tab-btn js-admin-tab" data-tab="users"><i class="bi bi-people"></i><span>Người dùng</span></button>
+    {% if current_user.is_admin() %}
     <button type="button" class="admin-tab-btn js-admin-tab" data-tab="groq"><i class="bi bi-key"></i><span>Kho Groq Đa Key</span></button>
+    {% endif %}
     <button type="button" class="admin-tab-btn js-admin-tab" data-tab="audit"><i class="bi bi-journal-text"></i><span>Nhật ký</span></button>
   </div>
   <span class="topic-pill">{{ 'Quản trị cao nhất' if current_user.is_admin() else 'Điều phối viên' }}</span>
@@ -198,7 +200,10 @@
           </div>
 
           <div>
-            <label for="aiPrimaryModel" class="form-label">Mô hình chính</label>
+            <div class="d-flex align-items-center justify-content-between">
+              <label for="aiPrimaryModel" class="form-label">Mô hình chính</label>
+              <span class="small text-muted-theme" id="aiModelsCountHint"></span>
+            </div>
             <select id="aiPrimaryModel" class="form-select"></select>
           </div>
           <div>
@@ -244,6 +249,17 @@
     </div>
 
     <div class="col-12 col-lg-7">
+      <section class="surface-card mb-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+          <h3 class="h6 fw-bold mb-0"><i class="bi bi-terminal me-2" style="color: var(--accent);"></i>Chạy thử & Xem Output thật của mô hình</h3>
+          <button type="button" class="btn btn-accent btn-sm" id="btnRunTestPrompt" {% if not current_user.is_admin() %}disabled{% endif %}>
+            <i class="bi bi-play-fill me-1"></i> Gửi thử ngay
+          </button>
+        </div>
+        <textarea id="aiTestPromptInput" class="form-control mb-2" rows="2" placeholder="Nhập câu hỏi test hoặc để trống dùng mẫu nhận xét độ đồng điệu 80%..."></textarea>
+        <div id="aiTestOutputBox" class="subtle-box small" style="display:none;"></div>
+      </section>
+
       <section class="surface-card mb-4">
         <h3 class="h6 fw-bold mb-3"><i class="bi bi-hdd-stack me-2" style="color: var(--accent);"></i>Danh sách Groq API Key</h3>
         <div class="d-flex flex-column gap-2" id="adminGroqKeysHost"></div>

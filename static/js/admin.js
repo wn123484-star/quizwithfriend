@@ -24,6 +24,26 @@
     return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback;
   }
 
+  function showAiOutputBox(ok, metaText, outputText) {
+    const box = document.getElementById('aiTestOutputBox');
+    if (!box) return;
+    box.style.display = 'block';
+    if (ok) {
+      box.innerHTML = `
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+          <span class="key-status-badge ok"><i class="bi bi-check2-circle"></i> Phản hồi thật từ Groq</span>
+          <span class="small text-muted-theme">${escapeHtml(metaText)}</span>
+        </div>
+        <div class="fw-medium" style="white-space:pre-wrap;line-height:1.55;">${escapeHtml(outputText)}</div>
+      `;
+    } else {
+      box.innerHTML = `
+        <div class="mb-1"><span class="key-status-badge warn"><i class="bi bi-exclamation-triangle"></i> Gọi thử thất bại</span></div>
+        <div class="small text-muted-theme">${escapeHtml(outputText || metaText)}</div>
+      `;
+    }
+  }
+
   function switchTab(tab) {
     activeTab = tab;
     document.querySelectorAll('.js-admin-tab').forEach((b) => {
@@ -38,7 +58,7 @@
     if (tab === 'overview') loadAnalytics();
     if (tab === 'questions') loadQuestions();
     if (tab === 'users') loadUsers();
-    if (tab === 'groq') loadGroqConfig();
+    if (tab === 'groq' && isAdmin) loadGroqConfig();
     if (tab === 'audit') loadAuditLogs();
   }
 
@@ -311,6 +331,11 @@
     populateModelSelect(document.getElementById('aiPrimaryModel'), cfg.available_models, cfg.primary_model);
     populateModelSelect(document.getElementById('aiFallbackModel'), cfg.available_models, cfg.fallback_model);
 
+    const hintEl = document.getElementById('aiModelsCountHint');
+    if (hintEl) {
+      hintEl.textContent = `${(cfg.available_models || []).length} mô hình khả dụng`;
+    }
+
     const keysHost = document.getElementById('adminGroqKeysHost');
     keysHost.innerHTML = (data.keys || []).map((k) => {
       let badgeCls = 'muted';
@@ -350,11 +375,23 @@
     keysHost.querySelectorAll('.js-test-key').forEach((btn) => {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
-        const kid = btn.getAttribute('data-kid');
-        const r = await fetch(`/admin/api/ai/keys/${kid}/test`, { method: 'POST' });
-        const d = await r.json();
-        window.ddShowToast(d.message || (d.ok ? 'Kết nối thành công.' : 'Test thất bại.'), d.ok ? 'bi-check-circle' : 'bi-exclamation-triangle');
-        loadGroqConfig();
+        const oldText = btn.textContent;
+        btn.textContent = 'Đang gọi thử...';
+        try {
+          const kid = btn.getAttribute('data-kid');
+          const r = await fetch(`/admin/api/ai/keys/${kid}/test`, { method: 'POST' });
+          const d = await r.json();
+          window.ddShowToast(d.message || (d.ok ? 'Kết nối thành công.' : 'Test thất bại.'), d.ok ? 'bi-check-circle' : 'bi-exclamation-triangle');
+          if (d.ok && d.sample_output) {
+            showAiOutputBox(true, `${d.tested_model} · ${d.latency_ms}ms · ${d.total_tokens || 0} tokens`, d.sample_output);
+          } else {
+            showAiOutputBox(false, '', d.message || 'Không nhận được phản hồi từ Groq.');
+          }
+          await loadGroqConfig();
+        } finally {
+          btn.disabled = false;
+          btn.textContent = oldText;
+        }
       });
     });
 
@@ -399,62 +436,99 @@
   document.getElementById('btnUPrev').addEventListener('click', () => { if (uPage > 1) { uPage--; loadUsers(); } });
   document.getElementById('btnUNext').addEventListener('click', () => { if (uPage < uTotalPages) { uPage++; loadUsers(); } });
 
-  document.getElementById('btnSaveAiConfig').addEventListener('click', async () => {
-    const res = await fetch('/admin/api/ai/config', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        is_enabled: document.getElementById('aiEnabledSwitch').checked,
-        require_mutual_reveal: document.getElementById('aiRequireRevealSwitch').checked,
-        allow_guests: document.getElementById('aiAllowGuestSwitch').checked,
-        primary_model: document.getElementById('aiPrimaryModel').value,
-        fallback_model: document.getElementById('aiFallbackModel').value,
-        rotation_strategy: document.getElementById('aiRotationStrategy').value,
-        daily_limit_per_user: Number(document.getElementById('aiDailyLimit').value) || 5
-      })
+  const btnSaveCfg = document.getElementById('btnSaveAiConfig');
+  if (btnSaveCfg) {
+    btnSaveCfg.addEventListener('click', async () => {
+      const res = await fetch('/admin/api/ai/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          is_enabled: document.getElementById('aiEnabledSwitch').checked,
+          require_mutual_reveal: document.getElementById('aiRequireRevealSwitch').checked,
+          allow_guests: document.getElementById('aiAllowGuestSwitch').checked,
+          primary_model: document.getElementById('aiPrimaryModel').value,
+          fallback_model: document.getElementById('aiFallbackModel').value,
+          rotation_strategy: document.getElementById('aiRotationStrategy').value,
+          daily_limit_per_user: Number(document.getElementById('aiDailyLimit').value) || 5
+        })
+      });
+      const d = await res.json();
+      window.ddShowToast(d.ok ? 'Đã lưu cấu hình.' : (d.error || 'Lỗi lưu cấu hình.'));
     });
-    const d = await res.json();
-    window.ddShowToast(d.ok ? 'Đã lưu cấu hình.' : (d.error || 'Lỗi lưu cấu hình.'));
-  });
+  }
 
-  document.getElementById('btnAddGroqKeys').addEventListener('click', async () => {
-    const raw = document.getElementById('newKeysTextarea').value.trim();
-    if (!raw) { window.ddShowToast('Hãy dán ít nhất 1 Groq API Key.', 'bi-exclamation-circle'); return; }
-    const res = await fetch('/admin/api/ai/keys', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        raw_keys: raw,
-        label: document.getElementById('newKeyLabel').value.trim() || 'Groq Key',
-        priority: Number(document.getElementById('newKeyPriority').value) || 10
-      })
-    });
-    const d = await res.json();
-    if (d.ok) {
-      document.getElementById('newKeysTextarea').value = '';
-      window.ddShowToast(`Đã thêm ${d.added_count} key vào kho xoay vòng.`);
-      loadGroqConfig();
-    } else {
-      window.ddShowToast(d.error || 'Không thể thêm key.', 'bi-exclamation-triangle');
-    }
-  });
-
-  document.getElementById('btnFetchGroqModels').addEventListener('click', async () => {
-    const btn = document.getElementById('btnFetchGroqModels');
-    btn.disabled = true;
-    try {
-      const res = await fetch('/admin/api/ai/models/fetch', { method: 'POST' });
+  const btnAddKeys = document.getElementById('btnAddGroqKeys');
+  if (btnAddKeys) {
+    btnAddKeys.addEventListener('click', async () => {
+      const raw = document.getElementById('newKeysTextarea').value.trim();
+      if (!raw) { window.ddShowToast('Hãy dán ít nhất 1 Groq API Key.', 'bi-exclamation-circle'); return; }
+      const res = await fetch('/admin/api/ai/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          raw_keys: raw,
+          label: document.getElementById('newKeyLabel').value.trim() || 'Groq Key',
+          priority: Number(document.getElementById('newKeyPriority').value) || 10
+        })
+      });
       const d = await res.json();
       if (d.ok) {
-        window.ddShowToast(`Đã tải ${d.models.length} mô hình khả dụng từ Groq.`);
+        document.getElementById('newKeysTextarea').value = '';
+        window.ddShowToast(`Đã thêm ${d.added_count} key vào kho xoay vòng.`);
         loadGroqConfig();
       } else {
-        window.ddShowToast(d.error || 'Không thể tải danh sách mô hình.', 'bi-exclamation-triangle');
+        window.ddShowToast(d.error || 'Không thể thêm key.', 'bi-exclamation-triangle');
       }
-    } finally {
-      btn.disabled = false;
-    }
-  });
+    });
+  }
+
+  const btnFetchModels = document.getElementById('btnFetchGroqModels');
+  if (btnFetchModels) {
+    btnFetchModels.addEventListener('click', async () => {
+      btnFetchModels.disabled = true;
+      try {
+        const res = await fetch('/admin/api/ai/models/fetch', { method: 'POST' });
+        const d = await res.json();
+        if (d.ok) {
+          window.ddShowToast(`Đã tải ${d.models.length} mô hình chat khả dụng từ Groq.`);
+          loadGroqConfig();
+        } else {
+          window.ddShowToast(d.error || 'Không thể tải danh sách mô hình.', 'bi-exclamation-triangle');
+        }
+      } finally {
+        btnFetchModels.disabled = false;
+      }
+    });
+  }
+
+  const btnRunPrompt = document.getElementById('btnRunTestPrompt');
+  if (btnRunPrompt) {
+    btnRunPrompt.addEventListener('click', async () => {
+      btnRunPrompt.disabled = true;
+      const oldHtml = btnRunPrompt.innerHTML;
+      btnRunPrompt.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Đang chạy...';
+      try {
+        const res = await fetch('/admin/api/ai/test-prompt', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: document.getElementById('aiPrimaryModel').value,
+            prompt: document.getElementById('aiTestPromptInput').value.trim()
+          })
+        });
+        const d = await res.json();
+        if (d.ok) {
+          showAiOutputBox(true, `${d.model} · ${d.key_label} · ${d.latency_ms}ms · ${d.total_tokens || 0} tokens`, d.output);
+          loadGroqConfig();
+        } else {
+          showAiOutputBox(false, '', d.error || 'Chạy thử thất bại.');
+        }
+      } finally {
+        btnRunPrompt.disabled = false;
+        btnRunPrompt.innerHTML = oldHtml;
+      }
+    });
+  }
 
   document.getElementById('btnAdminSyncBanks').addEventListener('click', async () => {
     const btn = document.getElementById('btnAdminSyncBanks');
