@@ -8,6 +8,7 @@
   let activeMatrixFilter = 'all';
   let timelineChartInst = null;
   let radarChartInst = null;
+  let driftEvalRequested = '';
 
   function escapeHtml(str) {
     return String(str ?? '')
@@ -52,6 +53,7 @@
   const dom = {
     kpiGrid: document.getElementById('driftKpiGrid'),
     radarHighlight: document.getElementById('radarShiftHighlight'),
+    driftEvalHost: document.getElementById('driftEvalHost'),
     consentCaption: document.getElementById('driftConsentCaption'),
     consentSwitch: document.getElementById('driftConsentSwitch'),
     btnRefresh: document.getElementById('btnRefreshDrift'),
@@ -94,6 +96,47 @@
         <div class="small text-muted-theme mt-1">${d.timeline ? d.timeline.length : 1} cột mốc đã ghi nhận</div>
       </div>
     `;
+  }
+
+  function renderEvaluation() {
+    if (!dom.driftEvalHost) return;
+    const ev = driftData.evaluation;
+    if (!ev) {
+      dom.driftEvalHost.innerHTML = '';
+      return;
+    }
+    const highlightsHtml = (ev.highlights || []).map((line) => `<li class="small">${escapeHtml(line)}</li>`).join('');
+    dom.driftEvalHost.innerHTML = `
+      <div class="evaluation-card">
+        <div class="mb-1">
+          <span class="topic-pill py-1 px-2"><i class="bi bi-chat-square-heart"></i><span>${escapeHtml(ev.title || 'Đánh giá')}</span></span>
+        </div>
+        <div class="fw-bold mb-1">${escapeHtml(ev.headline || '')}</div>
+        <p class="small text-muted-theme mb-0">${escapeHtml(ev.summary || '')}</p>
+        ${highlightsHtml ? `<ul class="evaluation-list">${highlightsHtml}</ul>` : ''}
+        ${ev.suggestion ? `<div class="evaluation-suggestion"><i class="bi bi-lightbulb me-1" style="color:var(--accent);"></i>${escapeHtml(ev.suggestion)}</div>` : ''}
+      </div>
+    `;
+    maybeFetchEnhancedDriftEval();
+  }
+
+  async function maybeFetchEnhancedDriftEval() {
+    if (!driftData || !driftData.evaluation || driftData.evaluation.source === 'enhanced') return;
+    const key = `${boot.schedule_uid}:${driftData.comparison && driftData.comparison.mutual_unlocked ? '1' : '0'}`;
+    if (driftEvalRequested === key) return;
+    driftEvalRequested = key;
+    try {
+      const res = await fetch(`/api/evaluations/drift/${encodeURIComponent(boot.schedule_uid)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (data.ok && data.evaluation) {
+        driftData.evaluation = data.evaluation;
+        renderEvaluation();
+      }
+    } catch {}
   }
 
   function renderCharts() {
@@ -286,6 +329,7 @@
     if (data.ok && data.drift) {
       driftData = data.drift;
       renderKpis();
+      renderEvaluation();
       renderCharts();
       renderConsentAndMatrix();
       if (notify) window.ddShowToast('Đã cập nhật dữ liệu Nhịp chuyển biến mới nhất.');
@@ -318,6 +362,7 @@
   }
 
   renderKpis();
+  renderEvaluation();
   renderCharts();
   renderConsentAndMatrix();
 })();

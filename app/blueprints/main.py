@@ -10,14 +10,30 @@ from app.utils.themes import THEMES
 
 main_bp = Blueprint("main", __name__)
 
+EXCLUDED_DAILY_KEYWORDS = ("tình yêu", "crush", "hẹn hò", "người yêu", "tình cảm")
+
 
 def _pick_daily_question():
-    active_ids = [r[0] for r in Question.query.with_entities(Question.id).filter_by(is_active=True).order_by(Question.id).all()]
-    if not active_ids:
+    rows = (
+        db.session.query(Question.id, Category.name)
+        .join(Category, Question.category_id == Category.id)
+        .filter(Question.is_active.is_(True))
+        .order_by(Question.id.asc())
+        .all()
+    )
+    if not rows:
         return None
+
+    casual_ids = [
+        qid
+        for qid, cat_name in rows
+        if not any(kw in str(cat_name or "").lower() for kw in EXCLUDED_DAILY_KEYWORDS)
+    ]
+    pool_ids = casual_ids if casual_ids else [qid for qid, _ in rows]
+
     day_key = date.today().isoformat()
     digest = int(hashlib.sha256(day_key.encode("utf-8")).hexdigest(), 16)
-    chosen_id = active_ids[digest % len(active_ids)]
+    chosen_id = pool_ids[digest % len(pool_ids)]
     return db.session.get(Question, chosen_id)
 
 
@@ -109,14 +125,4 @@ def history():
         active_tab=tab,
         attempts=attempts,
         schedules=schedules,
-    )
-
-
-@main_bp.route("/admin")
-def admin_placeholder():
-    return render_template(
-        "coming_soon.html",
-        feature_title="Trung tâm Quản trị & Cấu hình Groq AI",
-        feature_desc="Bảng chỉ số phân tích toàn hệ thống, quản lý ngân hàng 2.000 câu và kho xoay vòng nhiều Groq API Key sẽ được kích hoạt ở gói cập nhật Patch 5.",
-        patch_name="patch5.txt",
     )

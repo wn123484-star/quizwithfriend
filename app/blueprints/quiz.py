@@ -25,6 +25,7 @@ from app.services.quiz_engine import (
     toggle_pair_consent,
 )
 from app.services.stats_service import build_community_stats, build_share_group_stats
+from app.utils.themes import format_vn_time
 
 quiz_bp = Blueprint("quiz", __name__)
 
@@ -421,7 +422,7 @@ def result_view(attempt_uid):
         "live_room_code": live_room.room_code if live_room else "",
         "live_room_url": url_for("live.live_room_view", room_code=live_room.room_code) if live_room else "",
         "invite_url": invite_url,
-        "completed_at": attempt.completed_at.strftime("%H:%M · %d/%m/%Y") if attempt.completed_at else "",
+        "completed_at": format_vn_time(attempt.completed_at, "%H:%M · %d/%m/%Y"),
         "default_reveal_public": bool(attempt.default_reveal_public),
         "my_answers": my_answers_detail,
         "active_partner_uid": active_partner.attempt_uid if active_partner else "",

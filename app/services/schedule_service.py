@@ -1,7 +1,7 @@
 import json
 import secrets
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime
 from sqlalchemy import desc
 from app.extensions import db
 from app.models.bank import Question
@@ -14,11 +14,11 @@ from app.services.quiz_engine import (
     create_share_group,
     format_structured_seed,
     get_or_create_comparison_record,
-    get_or_create_quiz_room,
     select_questions_by_seed,
     start_or_resume_attempt,
     utcnow,
 )
+from app.utils.themes import format_vn_time
 
 
 def _generate_fresh_room_for_pair(user_a, user_b, question_count=20):
@@ -173,6 +173,21 @@ def create_retake_schedule(
                 parent_a = parent_a or att_a
                 parent_b = parent_b or att_b
                 break
+    else:
+        if parent_a is None:
+            parent_a = (
+                QuizAttempt.query.filter_by(room_id=origin_room.id, user_id=creator_user.id, status="completed")
+                .order_by(desc(QuizAttempt.completed_at))
+                .first()
+            )
+        if parent_b is None:
+            parent_b = (
+                QuizAttempt.query.filter_by(room_id=origin_room.id, user_id=partner.id, status="completed")
+                .order_by(desc(QuizAttempt.completed_at))
+                .first()
+            )
+
+    had_existing_origin = origin_room is not None
 
     if origin_room is None:
         if clean_mode == "same_deck":
@@ -182,7 +197,7 @@ def create_retake_schedule(
             return None, "Ngân hàng câu hỏi hiện đang trống."
 
     if clean_mode == "new_deck":
-        if parent_a and parent_b:
+        if had_existing_origin:
             target_room = _generate_fresh_room_for_pair(creator_user, partner, question_count=question_count)
         else:
             target_room = origin_room
@@ -224,7 +239,7 @@ def create_retake_schedule(
     mode_text = "làm lại mã bộ câu hỏi cũ" if clean_mode == "same_deck" else "cùng làm mã bộ câu hỏi mới"
     create_notification(
         title=f"{creator_user.display_name} gửi lời hẹn tương lai",
-        body=f"Hẹn ngày {target_dt.strftime('%d/%m/%Y')} để {mode_text}. Bấm để xem và xác nhận.",
+        body=f"Hẹn ngày {format_vn_time(target_dt, '%d/%m/%Y')} để {mode_text}. Bấm để xem và xác nhận.",
         notif_type="schedule_invite",
         target_url=f"/schedules/{schedule.schedule_uid}",
         user_id=partner.id,
@@ -247,7 +262,7 @@ def respond_to_schedule(schedule, actor_user, decision):
         db.session.commit()
         create_notification(
             title=f"{actor_user.display_name} đã chấp nhận lịch hẹn",
-            body=f"Lịch hẹn lần {schedule.round_number} vào ngày {schedule.scheduled_for.strftime('%d/%m/%Y')} đã được chốt.",
+            body=f"Lịch hẹn lần {schedule.round_number} vào ngày {format_vn_time(schedule.scheduled_for, '%d/%m/%Y')} đã được chốt.",
             notif_type="schedule_accepted",
             target_url=f"/schedules/{schedule.schedule_uid}",
             user_id=schedule.user_a_id,
@@ -280,7 +295,7 @@ def respond_to_schedule(schedule, actor_user, decision):
         other_id = schedule.user_b_id if actor_user.id == schedule.user_a_id else schedule.user_a_id
         create_notification(
             title=f"{actor_user.display_name} đã hủy lịch hẹn",
-            body=f"Lịch hẹn ngày {schedule.scheduled_for.strftime('%d/%m/%Y')} đã được đóng lại.",
+            body=f"Lịch hẹn ngày {format_vn_time(schedule.scheduled_for, '%d/%m/%Y')} đã được đóng lại.",
             notif_type="schedule_cancelled",
             target_url="/schedules",
             user_id=other_id,
@@ -298,7 +313,7 @@ def enter_schedule_attempt(schedule, user, theme_id="sage"):
         if schedule.status == "pending_accept":
             return None, "Lịch hẹn đang chờ người được mời xác nhận."
         if schedule.status == "scheduled":
-            return None, f"Chưa đến ngày mở lịch hẹn ({schedule.scheduled_for.strftime('%d/%m/%Y')})."
+            return None, f"Chưa đến ngày mở lịch hẹn ({format_vn_time(schedule.scheduled_for, '%d/%m/%Y')})."
         return None, "Lịch hẹn này đã kết thúc."
 
     existing_done = QuizAttempt.query.filter_by(schedule_id=schedule.id, user_id=user.id, status="completed").first()
@@ -389,8 +404,8 @@ def serialize_schedule_card(schedule, viewer_user):
         "retake_mode_label": "Làm lại mã cũ" if schedule.retake_mode == "same_deck" else "Rủ làm mã mới",
         "status": schedule.status,
         "round_number": schedule.round_number,
-        "scheduled_for_display": schedule.scheduled_for.strftime("%d/%m/%Y · %H:%M") if schedule.scheduled_for else "",
-        "scheduled_date": schedule.scheduled_for.strftime("%d/%m/%Y") if schedule.scheduled_for else "",
+        "scheduled_for_display": format_vn_time(schedule.scheduled_for, "%d/%m/%Y · %H:%M"),
+        "scheduled_date": format_vn_time(schedule.scheduled_for, "%d/%m/%Y"),
         "days_left": days_left,
         "hours_left": hours_left,
         "note": schedule.note or "",

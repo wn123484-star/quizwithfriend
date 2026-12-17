@@ -7,25 +7,36 @@
   const state = {
     activeTab: 'details',
     reviewFilter: 'all',
+    isDetailsExpanded: false,
     activePartnerUid: boot.active_partner_uid || '',
     comparison: boot.comparison || null,
     groupStats: boot.group_stats || null,
     communityStats: boot.community_stats || null,
     lastManualRefreshMs: 0,
-    lastPngDataUrl: ''
+    lastPngDataUrl: '',
+    evalRequestedFor: ''
   };
 
   const dom = {
     btnCopyInvite: document.getElementById('btnCopyInviteResult'),
     btnManualRefresh: document.getElementById('btnManualRefresh'),
     lastRefreshedAt: document.getElementById('lastRefreshedAt'),
+    tabGroupCountBadge: document.getElementById('tabGroupCountBadge'),
+    tabCommunityCountBadge: document.getElementById('tabCommunityCountBadge'),
     partnerPickerSection: document.getElementById('partnerPickerSection'),
     partnerPillHost: document.getElementById('partnerPillHost'),
     comparisonSummaryHost: document.getElementById('comparisonSummaryHost'),
+    evaluationCardHost: document.getElementById('evaluationCardHost'),
     consentControlHost: document.getElementById('consentControlHost'),
     consentStatusCaption: document.getElementById('consentStatusCaption'),
     mutualConsentSwitch: document.getElementById('mutualConsentSwitch'),
     revealAllSwitch: document.getElementById('revealAllSwitch'),
+    detailsSectionTitle: document.getElementById('detailsSectionTitle'),
+    detailsSectionSub: document.getElementById('detailsSectionSub'),
+    btnToggleDetailsBody: document.getElementById('btnToggleDetailsBody'),
+    iconToggleDetailsBody: document.getElementById('iconToggleDetailsBody'),
+    labelToggleDetailsBody: document.getElementById('labelToggleDetailsBody'),
+    detailsCollapsibleBody: document.getElementById('detailsCollapsibleBody'),
     detailFilterHeader: document.getElementById('detailFilterHeader'),
     btnFilterAll: document.getElementById('btnFilterAll'),
     btnFilterMatch: document.getElementById('btnFilterMatch'),
@@ -57,6 +68,15 @@
     dom.lastRefreshedAt.textContent = `Cập nhật lúc ${now.toLocaleTimeString('vi-VN')}`;
   }
 
+  function updateTabBadges() {
+    if (dom.tabGroupCountBadge && state.groupStats) {
+      dom.tabGroupCountBadge.textContent = String(state.groupStats.completed_count || 0);
+    }
+    if (dom.tabCommunityCountBadge && state.communityStats) {
+      dom.tabCommunityCountBadge.textContent = String(state.communityStats.room_total_completed || 0);
+    }
+  }
+
   function renderPartnerPills() {
     const gs = state.groupStats;
     const peers = gs && Array.isArray(gs.participants) ? gs.participants.filter((p) => !p.is_me) : [];
@@ -78,16 +98,59 @@
     });
   }
 
+  function renderEvaluationCard(ev) {
+    if (!dom.evaluationCardHost) return;
+    if (!ev) {
+      dom.evaluationCardHost.innerHTML = '';
+      return;
+    }
+    const highlightsHtml = (ev.highlights || []).map((line) => `<li class="small">${escapeHtml(line)}</li>`).join('');
+    dom.evaluationCardHost.innerHTML = `
+      <div class="evaluation-card">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+          <span class="topic-pill py-1 px-2"><i class="bi bi-chat-square-heart"></i><span>${escapeHtml(ev.title || 'Đánh giá')}</span></span>
+        </div>
+        <div class="fw-bold mb-1">${escapeHtml(ev.headline || '')}</div>
+        <p class="small text-muted-theme mb-0">${escapeHtml(ev.summary || '')}</p>
+        ${highlightsHtml ? `<ul class="evaluation-list">${highlightsHtml}</ul>` : ''}
+        ${ev.suggestion ? `<div class="evaluation-suggestion"><i class="bi bi-lightbulb me-1" style="color:var(--accent);"></i>${escapeHtml(ev.suggestion)}</div>` : ''}
+      </div>
+    `;
+  }
+
+  async function maybeFetchEnhancedEvaluation() {
+    const comp = state.comparison;
+    if (!comp || !state.activePartnerUid) return;
+    const ev = comp.evaluation;
+    if (ev && ev.source === 'enhanced') return;
+    const reqKey = `${state.activePartnerUid}:${comp.mutual_unlocked ? '1' : '0'}`;
+    if (state.evalRequestedFor === reqKey) return;
+    state.evalRequestedFor = reqKey;
+    try {
+      const res = await fetch(`/api/evaluations/pair/${encodeURIComponent(boot.attempt_uid)}/${encodeURIComponent(state.activePartnerUid)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({})
+      });
+      const data = await res.json();
+      if (data.ok && data.evaluation && state.comparison && state.comparison.partner_attempt_uid === state.activePartnerUid) {
+        state.comparison.evaluation = data.evaluation;
+        renderEvaluationCard(data.evaluation);
+      }
+    } catch {}
+  }
+
   function renderComparisonSummary() {
     const comp = state.comparison;
     if (!comp) {
       dom.consentControlHost.style.display = 'none';
       dom.comparisonSummaryHost.innerHTML = `
-        <div class="subtle-box text-center py-3">
-          <div class="fw-semibold small mb-1">Chưa có bạn bè hoàn tất chung liên kết này</div>
-          <div class="text-muted-theme" style="font-size:0.78rem;">Gửi liên kết mời ở trên cho bạn bè. Khi họ hoàn tất, bức tranh đồng điệu sẽ xuất hiện ngay tại đây.</div>
+        <div class="subtle-box text-center py-4">
+          <div class="fw-bold mb-1">Chưa có bạn bè hoàn tất chung liên kết này</div>
+          <div class="small text-muted-theme">Gửi liên kết mời ở cột bên trái cho bạn bè. Khi họ hoàn tất, biểu đồ đồng điệu và phần đánh giá sẽ hiển thị ngay tại đây.</div>
         </div>
       `;
+      renderEvaluationCard(null);
       return;
     }
 
@@ -96,7 +159,7 @@
 
     let caption = 'Mặc định chỉ hiện bức tranh tổng quan.';
     if (comp.consent_state === 'MUTUAL_UNLOCKED') {
-      caption = 'Cả hai đã đồng ý — góc nhìn chi tiết từng câu đã mở khóa.';
+      caption = 'Cả hai đã đồng ý — có thể mở xem chi tiết từng câu bên dưới.';
     } else if (comp.consent_state === 'ME_ONLY') {
       caption = `Bạn đã đồng ý — đang chờ ${comp.partner_name} gạt công tắc.`;
     } else if (comp.consent_state === 'PARTNER_ONLY') {
@@ -115,24 +178,56 @@
     `).join('');
 
     dom.comparisonSummaryHost.innerHTML = `
-      <div class="match-banner mb-3">
-        <div class="small fw-semibold text-muted-theme mb-1">${escapeHtml(comp.my_name)} & ${escapeHtml(comp.partner_name)}</div>
-        <div class="score-ring" style="--pct:${comp.match_percent};">
-          <div class="score-ring-inner">
-            <div class="match-score">${comp.match_percent}%</div>
+      <div class="row g-3 align-items-center">
+        <div class="col-12 col-md-5">
+          <div class="match-banner h-100">
+            <div class="small fw-semibold text-muted-theme mb-1">${escapeHtml(comp.my_name)} & ${escapeHtml(comp.partner_name)}</div>
+            <div class="score-ring" style="--pct:${comp.match_percent};">
+              <div class="score-ring-inner">
+                <div class="match-score">${comp.match_percent}%</div>
+              </div>
+            </div>
+            <div class="small fw-medium">Đồng điệu ${comp.match_count} / ${comp.overlap_count} câu · Cốt lõi ${comp.weighted_percent}%</div>
+            <div class="topic-pill mt-2"><i class="bi ${escapeHtml(comp.insight.icon)}"></i><span>${escapeHtml(comp.insight.text)}</span></div>
           </div>
         </div>
-        <div class="small fw-medium">Đồng điệu ${comp.match_count} / ${comp.overlap_count} câu · Cốt lõi ${comp.weighted_percent}%</div>
-        <div class="topic-pill mt-2"><i class="bi ${escapeHtml(comp.insight.icon)}"></i><span>${escapeHtml(comp.insight.text)}</span></div>
-      </div>
-      <div class="subtle-box">
-        <div class="small fw-semibold mb-2">Đồng điệu theo từng chủ đề</div>
-        <div class="d-flex flex-column gap-2">${barsHtml}</div>
+        <div class="col-12 col-md-7">
+          <div class="subtle-box h-100">
+            <div class="small fw-bold mb-2">Biểu đồ đồng điệu theo từng chủ đề</div>
+            <div class="d-flex flex-column gap-2">${barsHtml}</div>
+          </div>
+        </div>
       </div>
     `;
+
+    renderEvaluationCard(comp.evaluation);
+    maybeFetchEnhancedEvaluation();
+  }
+
+  function renderDetailsSectionHeader() {
+    const comp = state.comparison;
+    const isUnlocked = Boolean(comp && comp.mutual_unlocked);
+    const totalCount = comp ? comp.overlap_count : (boot.my_answers ? boot.my_answers.length : 0);
+
+    if (isUnlocked) {
+      dom.detailsSectionTitle.textContent = `Đối chiếu chi tiết từng câu (${totalCount} câu)`;
+      dom.detailsSectionSub.textContent = 'Cả hai đã mở khóa — bấm để xem toàn bộ câu đồng điệu và khác biệt.';
+      dom.labelToggleDetailsBody.textContent = state.isDetailsExpanded ? 'Thu gọn chi tiết' : 'Xem chi tiết từng câu';
+    } else {
+      dom.detailsSectionTitle.textContent = `Tóm tắt các câu đã trả lời (${totalCount} câu)`;
+      dom.detailsSectionSub.textContent = comp
+        ? `Xem lại lựa chọn của bạn. Đáp án của ${comp.partner_name} đang được giữ kín cho đến khi cả hai đồng ý.`
+        : 'Bấm vào để xem lại danh sách câu hỏi và phương án bạn đã chọn.';
+      dom.labelToggleDetailsBody.textContent = state.isDetailsExpanded ? 'Thu gọn tóm tắt' : 'Xem tóm tắt';
+    }
+    dom.iconToggleDetailsBody.className = state.isDetailsExpanded ? 'bi bi-chevron-up me-1' : 'bi bi-chevron-down me-1';
+    dom.detailsCollapsibleBody.style.display = state.isDetailsExpanded ? 'block' : 'none';
   }
 
   function renderDetailsList() {
+    renderDetailsSectionHeader();
+    if (!state.isDetailsExpanded) return;
+
     const comp = state.comparison;
     const isUnlocked = Boolean(comp && comp.mutual_unlocked);
 
@@ -310,6 +405,7 @@
   }
 
   function renderAll() {
+    updateTabBadges();
     renderPartnerPills();
     renderComparisonSummary();
     renderDetailsList();
@@ -355,6 +451,13 @@
     } catch {
       if (showNotify) window.ddShowToast('Không thể làm mới lúc này.', 'bi-wifi-off');
     }
+  }
+
+  if (dom.btnToggleDetailsBody) {
+    dom.btnToggleDetailsBody.addEventListener('click', () => {
+      state.isDetailsExpanded = !state.isDetailsExpanded;
+      renderDetailsList();
+    });
   }
 
   dom.btnManualRefresh.addEventListener('click', () => {

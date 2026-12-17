@@ -8,7 +8,7 @@
     <i class="bi bi-clock-history fs-5" style="color: var(--accent);"></i>
     <div>
       <div class="fw-semibold small">Tiếp tục lượt đang làm · Mã {{ ongoing_attempt.room.seed_code }} · Câu {{ ongoing_attempt.current_index + 1 }}/{{ ongoing_attempt.room.question_count }}</div>
-      <div class="text-muted-theme" style="font-size: 0.78rem;">Tiến trình được lưu tức thì trên hệ thống.</div>
+      <div class="text-muted-theme" style="font-size: 0.78rem;">Tiến trình đã lưu tự động.</div>
     </div>
   </div>
   <a href="{{ url_for('quiz.play_quiz', attempt_uid=ongoing_attempt.attempt_uid) }}" class="btn btn-accent btn-sm px-3 py-2">
@@ -95,14 +95,9 @@
 
 <div class="home-bottom-grid">
   <section class="surface-card h-100">
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-      <div>
-        <h3 class="h6 fw-bold mb-1"><i class="bi bi-sun me-1" style="color: var(--accent);"></i>Góc nhìn hôm nay</h3>
-        <p class="small text-muted-theme mb-0">Câu hỏi chọn lọc mỗi ngày từ kho {{ "{:,}".format(total_questions).replace(",", ".") }} câu</p>
-      </div>
-      {% if daily_question %}
-      <span class="topic-pill">{{ daily_question.category.name }}</span>
-      {% endif %}
+    <div class="mb-3">
+      <h3 class="h6 fw-bold mb-1"><i class="bi bi-sun me-1" style="color: var(--accent);"></i>Góc nhìn hôm nay</h3>
+      <p class="small text-muted-theme mb-0">Câu hỏi đời thường chọn lọc mỗi ngày</p>
     </div>
 
     {% if daily_question %}
@@ -137,7 +132,7 @@
         <a href="{{ url_for('schedules.schedule_detail', schedule_uid=sc.schedule_uid) }}" class="subtle-box py-2 px-3 text-decoration-none d-block" style="color:var(--text-primary);">
           <div class="d-flex justify-content-between align-items-center">
             <span class="small fw-semibold">Lần {{ sc.round_number }} · {{ 'Mã cũ' if sc.retake_mode == 'same_deck' else 'Mã mới' }}</span>
-            <span class="topic-pill py-1 px-2" style="font-size: 0.7rem;">{{ sc.scheduled_for.strftime('%d/%m/%Y') }}</span>
+            <span class="topic-pill py-1 px-2" style="font-size: 0.7rem;">{{ sc.scheduled_for|vn_time('%d/%m/%Y') }}</span>
           </div>
           {% if sc.note %}
           <div class="text-muted-theme mt-1" style="font-size: 0.76rem;">{{ sc.note }}</div>

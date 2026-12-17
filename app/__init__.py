@@ -1,6 +1,6 @@
 import importlib
 from pathlib import Path
-from flask import Flask, g, jsonify
+from flask import Flask, g, jsonify, redirect, url_for
 from app.config import build_config_dict
 from app.extensions import db, socketio
 from app.services.auth_service import (
@@ -10,7 +10,7 @@ from app.services.auth_service import (
 )
 from app.services.notification_service import get_unread_count
 from app.services.oauth_service import is_google_oauth_configured, register_oauth_clients
-from app.utils.themes import BRAND_NAME, BRAND_TAGLINE, THEMES, resolve_avatar, resolve_theme
+from app.utils.themes import BRAND_NAME, BRAND_TAGLINE, THEMES, format_vn_time, resolve_avatar, resolve_theme
 
 
 def create_app(skip_bootstrap=False):
@@ -36,7 +36,9 @@ def create_app(skip_bootstrap=False):
         except Exception as exc:
             flask_app.logger.warning("Bootstrap skipped during startup: %s", exc)
 
+    from app.blueprints.admin import admin_bp
     from app.blueprints.auth import auth_bp
+    from app.blueprints.evaluations import evaluations_bp
     from app.blueprints.live import live_bp
     from app.blueprints.main import main_bp
     from app.blueprints.notifications import notif_bp
@@ -49,6 +51,12 @@ def create_app(skip_bootstrap=False):
     flask_app.register_blueprint(quiz_bp)
     flask_app.register_blueprint(live_bp)
     flask_app.register_blueprint(schedules_bp)
+    flask_app.register_blueprint(evaluations_bp)
+    flask_app.register_blueprint(admin_bp)
+
+    @flask_app.template_filter("vn_time")
+    def vn_time_filter(dt, fmt="%H:%M · %d/%m/%Y"):
+        return format_vn_time(dt, fmt)
 
     @flask_app.before_request
     def before_every_request():
@@ -64,7 +72,7 @@ def create_app(skip_bootstrap=False):
         vendor_dir = project_root / "static" / "vendor"
         active_theme_id = get_active_theme_id()
         active_theme = resolve_theme(active_theme_id)
-        avatar_info = resolve_avatar(g.current_user.avatar_seed if g.current_user else "sage")
+        avatar_info = resolve_avatar(g.current_user.avatar_seed if g.current_user else "fox")
         display_name = ""
         if g.current_user:
             display_name = g.current_user.display_name
@@ -100,6 +108,10 @@ def create_app(skip_bootstrap=False):
                 "html2canvas": (vendor_dir / "html2canvas" / "html2canvas.min.js").exists(),
             },
         }
+
+    @flask_app.route("/favicon.ico")
+    def favicon():
+        return redirect(url_for("static", filename="img/favicon.svg"))
 
     @flask_app.route("/api/health")
     def api_health():

@@ -1,0 +1,327 @@
+{% extends "base.html" %}
+{% block title %}Trung tâm Quản trị — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+  <div>
+    <h2 class="h4 fw-bold mb-1"><i class="bi bi-shield-check me-2" style="color: var(--accent);"></i>Trung tâm Quản trị</h2>
+    <p class="small text-muted-theme mb-0">6 trụ cột phân tích, ngân hàng câu hỏi, phân quyền người dùng và kho xoay vòng Groq Đa Key</p>
+  </div>
+  <div class="d-flex gap-2">
+    <button type="button" class="btn btn-outline-theme btn-sm" id="btnAdminSyncBanks">
+      <i class="bi bi-arrow-repeat me-1"></i> Đồng bộ JSON
+    </button>
+    <button type="button" class="btn btn-accent btn-sm" id="btnAdminRefreshAll">
+      <i class="bi bi-arrow-clockwise me-1"></i> Làm mới dữ liệu
+    </button>
+  </div>
+</div>
+
+<div class="admin-tabs-bar">
+  <div class="admin-tabs-strip">
+    <button type="button" class="admin-tab-btn active js-admin-tab" data-tab="overview"><i class="bi bi-speedometer2"></i><span>Tổng quan 6 trụ cột</span></button>
+    <button type="button" class="admin-tab-btn js-admin-tab" data-tab="questions"><i class="bi bi-database"></i><span>Ngân hàng câu hỏi</span></button>
+    <button type="button" class="admin-tab-btn js-admin-tab" data-tab="users"><i class="bi bi-people"></i><span>Người dùng</span></button>
+    <button type="button" class="admin-tab-btn js-admin-tab" data-tab="groq"><i class="bi bi-key"></i><span>Kho Groq Đa Key</span></button>
+    <button type="button" class="admin-tab-btn js-admin-tab" data-tab="audit"><i class="bi bi-journal-text"></i><span>Nhật ký</span></button>
+  </div>
+  <span class="topic-pill">{{ 'Quản trị cao nhất' if current_user.is_admin() else 'Điều phối viên' }}</span>
+</div>
+
+<div id="adminTabOverview">
+  <div class="admin-kpi-grid mb-4" id="adminKpiGrid"></div>
+
+  <div class="row g-4 mb-4">
+    <div class="col-12 col-lg-7">
+      <section class="surface-card h-100">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h3 class="h6 fw-bold mb-0"><i class="bi bi-graph-up me-2" style="color: var(--accent);"></i>Hoạt động 7 ngày gần nhất</h3>
+          <span class="small text-muted-theme">Bắt đầu vs Hoàn tất</span>
+        </div>
+        <div class="admin-chart-wrap"><canvas id="adminDailyChart"></canvas></div>
+      </section>
+    </div>
+    <div class="col-12 col-lg-5">
+      <section class="surface-card h-100">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h3 class="h6 fw-bold mb-0"><i class="bi bi-bar-chart me-2" style="color: var(--accent);"></i>Phân bổ câu hỏi theo chủ đề</h3>
+          <span class="small text-muted-theme">Đang hoạt động</span>
+        </div>
+        <div class="admin-chart-wrap"><canvas id="adminCategoryChart"></canvas></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="surface-card">
+    <h3 class="h6 fw-bold mb-3"><i class="bi bi-file-earmark-code me-2" style="color: var(--accent);"></i>Các gói JSON đã đồng bộ gần đây</h3>
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Mã gói</th>
+            <th>Tệp nguồn</th>
+            <th>Tổng dòng</th>
+            <th>Thêm mới</th>
+            <th>Cập nhật</th>
+            <th>Trạng thái</th>
+            <th>Thời gian</th>
+          </tr>
+        </thead>
+        <tbody id="adminBatchesBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div id="adminTabQuestions" style="display:none;">
+  <section class="surface-card">
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-md-5">
+        <input type="text" id="qSearchInput" class="form-control" placeholder="Tìm nội dung câu hỏi, mã câu...">
+      </div>
+      <div class="col-6 col-md-3">
+        <select id="qCategoryFilter" class="form-select">
+          <option value="">Tất cả chủ đề</option>
+          {% for cat in categories %}
+          <option value="{{ cat.id }}">{{ cat.name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <select id="qStatusFilter" class="form-select">
+          <option value="all">Mọi trạng thái</option>
+          <option value="active">Đang bật</option>
+          <option value="inactive">Đang ẩn</option>
+        </select>
+      </div>
+      <div class="col-12 col-md-2">
+        <button type="button" class="btn btn-accent w-100 h-100" id="btnFilterQuestions">Lọc</button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Mã</th>
+            <th>Chủ đề</th>
+            <th>Nội dung câu hỏi</th>
+            <th>Trạng thái</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="adminQuestionsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="d-flex align-items-center justify-content-between mt-3">
+      <span class="small text-muted-theme" id="qPaginationInfo">Trang 1 / 1</span>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-theme btn-sm" id="btnQPrev">Trước</button>
+        <button type="button" class="btn btn-outline-theme btn-sm" id="btnQNext">Sau</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="adminTabUsers" style="display:none;">
+  <section class="surface-card">
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-md-6">
+        <input type="text" id="uSearchInput" class="form-control" placeholder="Tìm tên hiển thị, @username hoặc email...">
+      </div>
+      <div class="col-6 col-md-4">
+        <select id="uRoleFilter" class="form-select">
+          <option value="all">Mọi vai trò</option>
+          <option value="admin">Quản trị viên</option>
+          <option value="mod">Điều phối</option>
+          <option value="user">Thành viên</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <button type="button" class="btn btn-accent w-100 h-100" id="btnFilterUsers">Lọc</button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Thành viên</th>
+            <th>Email</th>
+            <th>Vai trò</th>
+            <th>Trạng thái</th>
+            <th>Đăng nhập gần nhất</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="adminUsersBody"></tbody>
+      </table>
+    </div>
+
+    <div class="d-flex align-items-center justify-content-between mt-3">
+      <span class="small text-muted-theme" id="uPaginationInfo">Trang 1 / 1</span>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-theme btn-sm" id="btnUPrev">Trước</button>
+        <button type="button" class="btn btn-outline-theme btn-sm" id="btnUNext">Sau</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<div id="adminTabGroq" style="display:none;">
+  <div class="row g-4">
+    <div class="col-12 col-lg-5">
+      <section class="surface-card mb-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h3 class="h6 fw-bold mb-0"><i class="bi bi-sliders me-2" style="color: var(--accent);"></i>Cấu hình động cơ đánh giá</h3>
+          <button type="button" class="btn btn-outline-theme btn-sm" id="btnFetchGroqModels" {% if not current_user.is_admin() %}disabled{% endif %}>
+            <i class="bi bi-cloud-download me-1"></i> Tải mô hình khả dụng
+          </button>
+        </div>
+
+        <div class="d-flex flex-column gap-3">
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="aiEnabledSwitch">
+            <label class="form-check-label small fw-semibold ms-1" for="aiEnabledSwitch">Kích hoạt phân tích nâng cao (Groq)</label>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="aiRequireRevealSwitch">
+            <label class="form-check-label small fw-semibold ms-1" for="aiRequireRevealSwitch">Chỉ gọi khi hai người đã mở khóa chi tiết</label>
+          </div>
+          <div class="form-check form-switch">
+            <input class="form-check-input" type="checkbox" role="switch" id="aiAllowGuestSwitch">
+            <label class="form-check-label small fw-semibold ms-1" for="aiAllowGuestSwitch">Cho phép khách trải nghiệm nhanh</label>
+          </div>
+
+          <div>
+            <label for="aiPrimaryModel" class="form-label">Mô hình chính</label>
+            <select id="aiPrimaryModel" class="form-select"></select>
+          </div>
+          <div>
+            <label for="aiFallbackModel" class="form-label">Mô hình dự phòng</label>
+            <select id="aiFallbackModel" class="form-select"></select>
+          </div>
+          <div class="row g-2">
+            <div class="col-6">
+              <label for="aiRotationStrategy" class="form-label">Chiến lược xoay vòng</label>
+              <select id="aiRotationStrategy" class="form-select">
+                <option value="round_robin">Xoay vòng đều (Round Robin)</option>
+                <option value="priority">Theo độ ưu tiên</option>
+              </select>
+            </div>
+            <div class="col-6">
+              <label for="aiDailyLimit" class="form-label">Giới hạn/người/ngày</label>
+              <input type="number" id="aiDailyLimit" class="form-control" min="1" max="100" value="5">
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-accent w-100" id="btnSaveAiConfig" {% if not current_user.is_admin() %}disabled{% endif %}>
+            <i class="bi bi-check2-circle me-1"></i> Lưu cấu hình
+          </button>
+        </div>
+      </section>
+
+      <section class="surface-card">
+        <h3 class="h6 fw-bold mb-2"><i class="bi bi-plus-circle me-2" style="color: var(--accent);"></i>Thêm nhiều Groq API Key</h3>
+        <p class="small text-muted-theme mb-3">Nhập mỗi key một dòng hoặc ngăn cách bằng dấu phẩy. Key được mã hóa trước khi lưu.</p>
+        <div class="row g-2 mb-2">
+          <div class="col-8">
+            <input type="text" id="newKeyLabel" class="form-control" placeholder="Nhãn nhóm (vd: Groq Dự Phòng)">
+          </div>
+          <div class="col-4">
+            <input type="number" id="newKeyPriority" class="form-control" value="10" min="1" max="999" title="Độ ưu tiên">
+          </div>
+        </div>
+        <textarea id="newKeysTextarea" class="form-control mb-3" rows="3" placeholder="gsk_...&#10;gsk_..."></textarea>
+        <button type="button" class="btn btn-accent w-100" id="btnAddGroqKeys" {% if not current_user.is_admin() %}disabled{% endif %}>
+          <i class="bi bi-key me-1"></i> Nạp vào kho xoay vòng
+        </button>
+      </section>
+    </div>
+
+    <div class="col-12 col-lg-7">
+      <section class="surface-card mb-4">
+        <h3 class="h6 fw-bold mb-3"><i class="bi bi-hdd-stack me-2" style="color: var(--accent);"></i>Danh sách Groq API Key</h3>
+        <div class="d-flex flex-column gap-2" id="adminGroqKeysHost"></div>
+      </section>
+
+      <section class="surface-card">
+        <h3 class="h6 fw-bold mb-2"><i class="bi bi-list-check me-2" style="color: var(--accent);"></i>6 tiêu chí đánh giá chuẩn hóa</h3>
+        <div class="d-flex flex-column gap-2" id="adminCriteriaHost"></div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<div id="adminTabAudit" style="display:none;">
+  <section class="surface-card">
+    <h3 class="h6 fw-bold mb-3"><i class="bi bi-journal-text me-2" style="color: var(--accent);"></i>Nhật ký thao tác gần nhất</h3>
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Thời gian</th>
+            <th>Người thực hiện</th>
+            <th>Hành động</th>
+            <th>Đối tượng</th>
+            <th>Chi tiết</th>
+          </tr>
+        </thead>
+        <tbody id="adminAuditBody"></tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<div class="modal fade" id="editQuestionModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title h6 fw-bold">Chỉnh sửa câu hỏi</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="editQId">
+        <div class="mb-3">
+          <label for="editQCategory" class="form-label">Chủ đề</label>
+          <select id="editQCategory" class="form-select">
+            {% for cat in categories %}
+            <option value="{{ cat.id }}">{{ cat.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="mb-3">
+          <label for="editQText" class="form-label">Nội dung câu hỏi</label>
+          <textarea id="editQText" class="form-control" rows="2"></textarea>
+        </div>
+        <div class="mb-3">
+          <label for="editQOptions" class="form-label">Các phương án (mỗi phương án 1 dòng)</label>
+          <textarea id="editQOptions" class="form-control" rows="4"></textarea>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-theme" data-bs-dismiss="modal">Đóng</button>
+        <button type="button" class="btn btn-accent" id="btnSaveEditQuestion">Lưu thay đổi</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if vendor_assets.chartjs %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+{% else %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endif %}
+<script>
+  window.DD_ADMIN_BOOT = {
+    is_admin: {{ current_user.is_admin() | tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+{% endblock %}

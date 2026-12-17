@@ -55,12 +55,12 @@
       </div>
 
       <div class="mb-3">
-        <label class="form-label d-block">Màu biểu tượng</label>
-        <input type="hidden" name="avatar_seed" id="regAvatarInput" value="{{ avatar_seed or 'sage' }}">
+        <label class="form-label d-block">Ảnh hồ sơ nhân vật</label>
+        <input type="hidden" name="avatar_seed" id="regAvatarInput" value="{{ avatar_seed or 'fox' }}">
         <div class="d-flex flex-wrap gap-2">
           {% for av in avatar_presets %}
-          <button type="button" class="avatar-option-btn js-avatar-pick {% if (avatar_seed or 'sage') == av.id %}selected{% endif %}" data-target-input="regAvatarInput" data-avatar-val="{{ av.id }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
-            <i class="bi bi-person-fill"></i>
+          <button type="button" class="avatar-option-btn js-avatar-pick {% if (avatar_seed or 'fox') == av.id %}selected{% endif %}" data-target-input="regAvatarInput" data-avatar-val="{{ av.id }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
+            {{ av.svg | safe }}
           </button>
           {% endfor %}
         </div>

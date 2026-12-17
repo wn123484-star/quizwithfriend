@@ -167,7 +167,7 @@
 
   if (typeof window.io === 'function') {
     try {
-      const socket = window.io({ transports: ['websocket', 'polling'] });
+      const socket = window.io({ transports: ['polling'], upgrade: false });
       window.ddSocket = socket;
       socket.on('new_notification', (payload) => {
         const cur = notifBadge && notifBadge.style.display !== 'none' ? parseInt(notifBadge.textContent, 10) || 0 : 0;

@@ -1,5 +1,6 @@
-from app.models.quiz import ComparisonConsent, QuizAttempt
+from app.models.quiz import QuizAttempt
 from app.models.schedule import RetakeSchedule
+from app.services.evaluation_service import build_drift_evaluation
 from app.services.quiz_engine import (
     LETTERS,
     _calculate_raw_metrics,
@@ -315,7 +316,7 @@ def compute_schedule_drift_report(schedule, viewer_user):
 
     timeline = build_pair_timeline(schedule.user_a_id, schedule.user_b_id, origin_room_id=schedule.origin_room_id)
 
-    return {
+    report = {
         "schedule_uid": schedule.schedule_uid,
         "retake_mode": schedule.retake_mode,
         "round_number": schedule.round_number,
@@ -341,3 +342,5 @@ def compute_schedule_drift_report(schedule, viewer_user):
         "timeline": timeline,
         "comparison": comparison,
     }
+    report["evaluation"] = build_drift_evaluation(report)
+    return report

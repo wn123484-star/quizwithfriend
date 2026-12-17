@@ -8,7 +8,9 @@ from sqlalchemy import desc
 from app.extensions import db, socketio
 from app.models.bank import Category, Question
 from app.models.quiz import AttemptAnswer, ComparisonConsent, QuizAttempt, QuizRoom, ShareGroup
+from app.services.evaluation_service import build_pair_evaluation
 from app.services.notification_service import create_notification
+from app.utils.themes import format_vn_time
 
 SEED_ALPHA = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 ALLOWED_COUNTS = (10, 20, 30, 50)
@@ -517,7 +519,7 @@ def build_pair_comparison_payload(my_attempt, partner_attempt):
     suggested_topics = [c["category"] for c in metrics["by_category"][-2:]] if metrics["by_category"] else []
     insight = get_match_insight(metrics["match_percent"])
 
-    return {
+    payload = {
         "my_attempt_uid": my_attempt.attempt_uid,
         "my_name": my_attempt.player_name_snapshot,
         "partner_attempt_uid": partner_attempt.attempt_uid,
@@ -536,9 +538,11 @@ def build_pair_comparison_payload(my_attempt, partner_attempt):
         "partner_consent": partner_consent,
         "mutual_unlocked": mutual_unlocked,
         "consent_state": consent_state,
-        "updated_at": rec.updated_at.strftime("%H:%M:%S %d/%m/%Y") if rec.updated_at else "",
+        "updated_at": format_vn_time(rec.updated_at, "%H:%M:%S %d/%m/%Y"),
         "details": details,
     }
+    payload["evaluation"] = build_pair_evaluation(payload)
+    return payload
 
 
 def toggle_pair_consent(my_attempt, partner_attempt, allow_detail):

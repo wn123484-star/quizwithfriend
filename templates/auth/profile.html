@@ -6,7 +6,7 @@
   <div class="col-12 col-lg-7">
     <section class="surface-card">
       <div class="d-flex align-items-center gap-3 mb-4">
-        <span class="avatar-circle avatar-circle-lg" style="background:{{ current_avatar.bg }};color:{{ current_avatar.fg }};">{{ current_user.display_name[:1]|upper }}</span>
+        <span class="avatar-circle avatar-circle-lg" style="background:{{ current_avatar.bg }};color:{{ current_avatar.fg }};">{{ current_avatar.svg | safe }}</span>
         <div>
           <h2 class="h5 fw-bold mb-1">{{ current_user.display_name }}</h2>
           <div class="small text-muted-theme">@{{ current_user.username }} · {{ current_user.email }}</div>
@@ -27,12 +27,12 @@
         </div>
 
         <div class="mb-3">
-          <label class="form-label d-block">Màu biểu tượng</label>
-          <input type="hidden" name="avatar_seed" id="profAvatarInput" value="{{ current_user.avatar_seed }}">
+          <label class="form-label d-block">Ảnh hồ sơ nhân vật</label>
+          <input type="hidden" name="avatar_seed" id="profAvatarInput" value="{{ current_avatar.id }}">
           <div class="d-flex flex-wrap gap-2">
             {% for av in avatar_presets %}
-            <button type="button" class="avatar-option-btn js-avatar-pick {% if current_user.avatar_seed == av.id %}selected{% endif %}" data-target-input="profAvatarInput" data-avatar-val="{{ av.id }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
-              <i class="bi bi-person-fill"></i>
+            <button type="button" class="avatar-option-btn js-avatar-pick {% if current_avatar.id == av.id %}selected{% endif %}" data-target-input="profAvatarInput" data-avatar-val="{{ av.id }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
+              {{ av.svg | safe }}
             </button>
             {% endfor %}
           </div>
