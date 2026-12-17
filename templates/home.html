@@ -1,0 +1,183 @@
+{% extends "base.html" %}
+{% block title %}{{ brand_name }} — {{ brand_tagline }}{% endblock %}
+
+{% block content %}
+{% if ongoing_attempt %}
+<div class="resume-banner">
+  <div class="d-flex align-items-center gap-2">
+    <i class="bi bi-clock-history fs-5" style="color: var(--accent);"></i>
+    <div>
+      <div class="fw-semibold small">Tiếp tục lượt đang làm · Mã {{ ongoing_attempt.room.seed_code }} · Câu {{ ongoing_attempt.current_index + 1 }}/{{ ongoing_attempt.room.question_count }}</div>
+      <div class="text-muted-theme" style="font-size: 0.78rem;">Tiến trình được lưu tức thì trên hệ thống.</div>
+    </div>
+  </div>
+  <a href="{{ url_for('quiz.play_quiz', attempt_uid=ongoing_attempt.attempt_uid) }}" class="btn btn-accent btn-sm px-3 py-2">
+    <i class="bi bi-play-fill me-1"></i> Tiếp tục ngay
+  </a>
+</div>
+{% endif %}
+
+{% if not current_user and not current_guest %}
+<section class="surface-card mb-4">
+  <div class="hero-quick-bar">
+    <div>
+      <span class="topic-pill mb-2"><i class="bi bi-stars"></i> {{ "{:,}".format(total_questions).replace(",", ".") }} câu hỏi · {{ total_categories }} chủ đề</span>
+      <h2 class="h4 fw-bold mb-2">Bắt đầu ngay bằng tên của bạn</h2>
+      <p class="small text-muted-theme mb-0">
+        Nhập tên hiển thị để đối chiếu cùng bạn bè ngay lập tức. Bạn có thể lưu thành tài khoản bất cứ lúc nào.
+      </p>
+    </div>
+    <div>
+      <form method="post" action="{{ url_for('auth.guest_enter') }}" class="d-flex flex-column gap-2">
+        <div class="d-flex gap-2">
+          <input type="text" name="display_name" class="form-control" maxlength="32" placeholder="Nhập tên hoặc biệt danh..." required>
+          <button type="submit" class="btn btn-accent flex-shrink-0 px-4">Vào ngay</button>
+        </div>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted-theme px-1">
+          <span>Đã có tài khoản?</span>
+          <div class="d-flex align-items-center gap-2">
+            <a href="{{ url_for('auth.login') }}" class="text-decoration-none fw-semibold" style="color: var(--accent);">Đăng nhập</a>
+            <span>·</span>
+            <a href="{{ url_for('auth.register') }}" class="text-decoration-none fw-semibold" style="color: var(--accent);">Đăng ký</a>
+            <span>·</span>
+            <a href="{{ url_for('auth.google_login') }}" class="text-decoration-none fw-semibold" style="color: var(--accent);"><i class="bi bi-google me-1"></i>Google</a>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<div class="row g-3 g-lg-4 mb-4">
+  <div class="col-12 col-md-6">
+    <div class="mode-card">
+      <div>
+        <div class="d-flex align-items-center justify-content-between">
+          <span class="mode-icon-badge"><i class="bi bi-send-check"></i></span>
+          <span class="topic-pill">Linh hoạt mọi lúc</span>
+        </div>
+        <h3 class="h5 fw-bold mb-2">Gửi nhanh</h3>
+        <p class="small text-muted-theme mb-3">
+          Chọn số câu và gửi liên kết mời không giới hạn cho bạn bè. Hoàn tất xong đối chiếu bức tranh đồng điệu, chỉ mở chi tiết khi cả hai cùng gạt công tắc đồng ý.
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('quiz.quick_setup') }}" class="btn btn-accent flex-fill">
+          <i class="bi bi-play-fill me-1"></i> Tạo bộ câu hỏi
+        </a>
+        <a href="{{ url_for('main.history', tab='quick') }}" class="btn btn-outline-theme">Lịch sử</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-md-6">
+    <div class="mode-card">
+      <div>
+        <div class="d-flex align-items-center justify-content-between">
+          <span class="mode-icon-badge"><i class="bi bi-broadcast"></i></span>
+          <span class="topic-pill">Trực tiếp nhiều người</span>
+        </div>
+        <h3 class="h5 fw-bold mb-2">Phòng cùng làm</h3>
+        <p class="small text-muted-theme mb-3">
+          Mở phòng trực tuyến cho cặp đôi hoặc nhóm bạn. Mỗi người góp một mã bộ câu hỏi, cả phòng bấm sẵn sàng làm qua từng vòng kèm quãng nghỉ đối chiếu.
+        </p>
+      </div>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('live.live_hub') }}" class="btn btn-accent flex-fill">
+          <i class="bi bi-people-fill me-1"></i> Tạo hoặc vào phòng
+        </a>
+        <a href="{{ url_for('main.history', tab='live') }}" class="btn btn-outline-theme">Lịch sử</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="home-bottom-grid">
+  <section class="surface-card h-100">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div>
+        <h3 class="h6 fw-bold mb-1"><i class="bi bi-sun me-1" style="color: var(--accent);"></i>Góc nhìn hôm nay</h3>
+        <p class="small text-muted-theme mb-0">Câu hỏi chọn lọc mỗi ngày từ kho {{ "{:,}".format(total_questions).replace(",", ".") }} câu</p>
+      </div>
+      {% if daily_question %}
+      <span class="topic-pill">{{ daily_question.category.name }}</span>
+      {% endif %}
+    </div>
+
+    {% if daily_question %}
+    <div class="fw-semibold mb-3" style="font-size: 1.03rem; line-height: 1.52;">
+      {{ daily_question.question_text }}
+    </div>
+    <div class="d-flex flex-column gap-2">
+      {% set letters = ['A', 'B', 'C', 'D', 'E', 'F'] %}
+      {% for opt in daily_question.options %}
+      <button type="button" class="daily-option-btn js-daily-opt">
+        <strong class="me-2" style="color: var(--accent);">{{ letters[loop.index0] }}.</strong>{{ opt.option_text }}
+      </button>
+      {% endfor %}
+    </div>
+    <div id="dailyQuestionFeedback" class="small mt-3 fw-medium" style="display:none; color: var(--accent);"></div>
+    {% else %}
+    <div class="subtle-box small text-muted-theme">
+      Chưa có dữ liệu câu hỏi. Sao chép các tệp JSON vào thư mục <code>data/question_banks/</code> để hệ thống tự động nạp.
+    </div>
+    {% endif %}
+  </section>
+
+  <section class="surface-card h-100 d-flex flex-column justify-content-between gap-3">
+    <div>
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar-heart me-1" style="color: var(--accent);"></i>Lịch hẹn tương lai</h3>
+        <a href="{{ url_for('schedules.schedules_hub') }}" class="small text-decoration-none fw-semibold" style="color: var(--accent);">Xem tất cả</a>
+      </div>
+      {% if upcoming_schedules %}
+      <div class="d-flex flex-column gap-2 mb-3">
+        {% for sc in upcoming_schedules %}
+        <a href="{{ url_for('schedules.schedule_detail', schedule_uid=sc.schedule_uid) }}" class="subtle-box py-2 px-3 text-decoration-none d-block" style="color:var(--text-primary);">
+          <div class="d-flex justify-content-between align-items-center">
+            <span class="small fw-semibold">Lần {{ sc.round_number }} · {{ 'Mã cũ' if sc.retake_mode == 'same_deck' else 'Mã mới' }}</span>
+            <span class="topic-pill py-1 px-2" style="font-size: 0.7rem;">{{ sc.scheduled_for.strftime('%d/%m/%Y') }}</span>
+          </div>
+          {% if sc.note %}
+          <div class="text-muted-theme mt-1" style="font-size: 0.76rem;">{{ sc.note }}</div>
+          {% endif %}
+        </a>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="subtle-box small text-muted-theme mb-3">
+        Hẹn ngày làm lại mã đề cũ hoặc rủ làm mã mới để nhìn thấy nhịp chuyển biến góc nhìn theo thời gian.
+      </div>
+      {% endif %}
+    </div>
+
+    <div>
+      <div class="d-flex align-items-center justify-content-between mb-2">
+        <span class="small fw-bold" id="activeThemeLabel">Đang dùng: {{ active_theme.name }} · {{ active_theme.mode_label }}</span>
+        <button type="button" class="btn btn-outline-theme btn-sm py-1 px-2" data-bs-toggle="modal" data-bs-target="#themePickerModal">
+          Xem đủ 12 màu
+        </button>
+      </div>
+      <div class="theme-grid">
+        {% for t in themes[:4] %}
+        <button type="button" class="theme-card {% if active_theme.id == t.id %}active{% endif %}" data-theme-pick="{{ t.id }}">
+          <div class="theme-swatches">
+            <span class="swatch-dots">
+              <span class="swatch-dot" style="background:{{ t.colors[0] }};"></span>
+              <span class="swatch-dot" style="background:{{ t.colors[1] }};"></span>
+              <span class="swatch-dot" style="background:{{ t.colors[2] }};"></span>
+            </span>
+            <span class="theme-mode-tag">{{ t.mode_label }}</span>
+          </div>
+          <div class="theme-name">
+            <span>{{ t.name }}</span>
+            <i class="bi bi-check-circle-fill js-theme-check" style="color: var(--accent); {% if active_theme.id != t.id %}display:none;{% endif %}"></i>
+          </div>
+        </button>
+        {% endfor %}
+      </div>
+    </div>
+  </section>
+</div>
+{% endblock %}

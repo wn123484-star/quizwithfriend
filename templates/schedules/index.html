@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% block title %}Lịch hẹn tương lai — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/schedules.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="schedule-grid">
+  <section class="surface-card">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <div>
+        <h2 class="h5 fw-bold mb-1">Tạo lịch hẹn tương lai</h2>
+        <p class="small text-muted-theme mb-0">Hẹn ngày cùng làm lại mã cũ hoặc khám phá mã mới</p>
+      </div>
+      <span class="topic-pill">2 chế độ</span>
+    </div>
+
+    <div class="mb-3">
+      <label for="schedPartnerInput" class="form-label">Bạn bè tham gia</label>
+      <input type="text" id="schedPartnerInput" class="form-control" value="{{ prefill_partner }}" placeholder="Nhập tên định danh @username hoặc email">
+      {% if recent_partners %}
+      <div class="d-flex flex-wrap gap-1 mt-2">
+        {% for p in recent_partners %}
+        <button type="button" class="preset-chip js-pick-partner" data-partner-val="{{ p.username }}">{{ p.display_name }} · @{{ p.username }}</button>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label d-block">Chế độ lịch hẹn</label>
+      <div class="d-grid gap-2">
+        <label class="schedule-card py-2 px-3 m-0" style="cursor:pointer;">
+          <div class="d-flex align-items-center gap-2">
+            <input class="form-check-input m-0" type="radio" name="retakeMode" value="same_deck" checked>
+            <div>
+              <div class="small fw-bold">Làm lại mã bộ câu hỏi cũ</div>
+              <div class="text-muted-theme" style="font-size:0.74rem;">Đo nhịp chuyển biến suy nghĩ theo ma trận 5 trạng thái</div>
+            </div>
+          </div>
+        </label>
+        <label class="schedule-card py-2 px-3 m-0" style="cursor:pointer;">
+          <div class="d-flex align-items-center gap-2">
+            <input class="form-check-input m-0" type="radio" name="retakeMode" value="new_deck">
+            <div>
+              <div class="small fw-bold">Rủ làm mã bộ câu hỏi mới</div>
+              <div class="text-muted-theme" style="font-size:0.74rem;">Tự sinh bộ câu mới chưa trùng và so biểu đồ chủ đề</div>
+            </div>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <div class="mb-3" id="originSeedGroup">
+      <label for="schedOriginSeed" class="form-label">Mã bộ câu hỏi gốc</label>
+      <input type="text" id="schedOriginSeed" class="form-control text-uppercase" value="{{ prefill_seed }}" placeholder="Để trống = tự chọn bộ chung gần nhất">
+      {% if my_rooms %}
+      <div class="d-flex flex-wrap gap-1 mt-2">
+        {% for r in my_rooms[:5] %}
+        <button type="button" class="preset-chip js-pick-seed" data-seed-val="{{ r.seed_code }}">{{ r.seed_code }} · {{ r.question_count }} câu</button>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+
+    <div class="mb-3" id="newDeckCountGroup" style="display:none;">
+      <label for="schedNewCount" class="form-label">Số câu cho bộ đề mới</label>
+      <select id="schedNewCount" class="form-select">
+        <option value="10">10 câu · Nhanh</option>
+        <option value="20" selected>20 câu · Tiêu chuẩn</option>
+        <option value="30">30 câu · Sâu sắc</option>
+        <option value="50">50 câu · Trọn vẹn</option>
+      </select>
+    </div>
+
+    <div class="mb-3">
+      <label class="form-label d-block">Chọn mốc thời gian mở khóa</label>
+      <input type="hidden" id="schedPresetInput" value="1m">
+      <div class="preset-btn-group mb-2">
+        <button type="button" class="preset-chip js-preset-time" data-preset="now">Mở ngay hôm nay</button>
+        <button type="button" class="preset-chip js-preset-time" data-preset="7d">7 ngày</button>
+        <button type="button" class="preset-chip active js-preset-time" data-preset="1m">1 tháng</button>
+        <button type="button" class="preset-chip js-preset-time" data-preset="3m">3 tháng</button>
+        <button type="button" class="preset-chip js-preset-time" data-preset="6m">6 tháng</button>
+        <button type="button" class="preset-chip js-preset-time" data-preset="1y">1 năm</button>
+        <button type="button" class="preset-chip js-preset-time" data-preset="custom">Ngày tự chọn</button>
+      </div>
+      <input type="datetime-local" id="schedCustomDate" class="form-control" style="display:none;">
+    </div>
+
+    <div class="mb-4">
+      <label for="schedNote" class="form-label">Lời nhắn gửi tương lai</label>
+      <textarea id="schedNote" class="form-control" rows="2" maxlength="280" placeholder="Ví dụ: Để xem sau học kỳ này hai đứa có đổi gu không nhé..."></textarea>
+    </div>
+
+    <input type="hidden" id="schedParentAttA" value="{{ prefill_att_a }}">
+    <input type="hidden" id="schedParentAttB" value="{{ prefill_att_b }}">
+
+    <button type="button" class="btn btn-accent w-100 py-3" id="btnCreateSchedule">
+      <i class="bi bi-calendar-plus me-1"></i> Gửi lời hẹn ngay
+    </button>
+  </section>
+
+  <section class="d-flex flex-column gap-3">
+    <div class="surface-card">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-hourglass-split me-2" style="color: var(--accent);"></i>Chờ xác nhận</h3>
+        <span class="topic-pill">{{ pending_list|length }}</span>
+      </div>
+      {% if pending_list %}
+      <div class="d-flex flex-column gap-2">
+        {% for sc in pending_list %}
+        <div class="schedule-card">
+          <div>
+            <div class="fw-bold small">Cùng {{ sc.partner_name }} · {{ sc.retake_mode_label }}</div>
+            <div class="small text-muted-theme">Ngày mở: {{ sc.scheduled_date }} · Mã {{ sc.target_seed }} · Lần {{ sc.round_number }}</div>
+            {% if sc.note %}<div class="small text-muted-theme mt-1">"{{ sc.note }}"</div>{% endif %}
+          </div>
+          <div class="d-flex gap-2">
+            {% if sc.can_accept %}
+            <button type="button" class="btn btn-accent btn-sm js-sched-respond" data-uid="{{ sc.schedule_uid }}" data-decision="accept">Chấp nhận</button>
+            <button type="button" class="btn btn-outline-theme btn-sm js-sched-respond" data-uid="{{ sc.schedule_uid }}" data-decision="decline">Từ chối</button>
+            {% else %}
+            <a href="{{ url_for('schedules.schedule_detail', schedule_uid=sc.schedule_uid) }}" class="btn btn-outline-theme btn-sm">Chi tiết</a>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="subtle-box small text-muted-theme">Không có lời hẹn nào đang chờ xác nhận.</div>
+      {% endif %}
+    </div>
+
+    <div class="surface-card">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-calendar-event me-2" style="color: var(--accent);"></i>Đang mở & Sắp tới</h3>
+        <span class="topic-pill">{{ active_list|length }}</span>
+      </div>
+      {% if active_list %}
+      <div class="d-flex flex-column gap-2">
+        {% for sc in active_list %}
+        <div class="schedule-card {% if sc.status in ('open', 'waiting_partner') %}is-open{% endif %}">
+          <div>
+            <div class="fw-bold small">Cùng {{ sc.partner_name }} · {{ sc.retake_mode_label }}</div>
+            <div class="small text-muted-theme">
+              {% if sc.status == 'open' %}Đã đến ngày mở khóa · Mã {{ sc.target_seed }}
+              {% elif sc.status == 'waiting_partner' %}{{ 'Bạn đã xong · Đang chờ ' ~ sc.partner_name if sc.my_done else sc.partner_name ~ ' đã xong · Đến lượt bạn' }}
+              {% else %}Còn {{ sc.days_left }} ngày {{ sc.hours_left }} giờ · Mở ngày {{ sc.scheduled_date }}{% endif %}
+            </div>
+          </div>
+          <a href="{{ url_for('schedules.schedule_detail', schedule_uid=sc.schedule_uid) }}" class="btn btn-accent btn-sm px-3">
+            {{ 'Vào làm ngay' if (sc.status in ('open', 'waiting_partner') and not sc.my_done) else 'Mở lịch hẹn' }}
+          </a>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="subtle-box small text-muted-theme">Chưa có lịch hẹn nào đang mở hoặc sắp tới.</div>
+      {% endif %}
+    </div>
+
+    <div class="surface-card">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-graph-up-arrow me-2" style="color: var(--accent);"></i>Lịch hẹn đã hoàn tất</h3>
+        <span class="topic-pill">{{ completed_list|length }}</span>
+      </div>
+      {% if completed_list %}
+      <div class="d-flex flex-column gap-2">
+        {% for sc in completed_list %}
+        <div class="schedule-card is-completed">
+          <div>
+            <div class="fw-bold small">Cùng {{ sc.partner_name }} · Lần {{ sc.round_number }}</div>
+            <div class="small text-muted-theme">{{ sc.retake_mode_label }} · Mã {{ sc.target_seed }} · {{ sc.scheduled_date }}</div>
+          </div>
+          <a href="{{ url_for('schedules.schedule_detail', schedule_uid=sc.schedule_uid) }}" class="btn btn-outline-theme btn-sm px-3">Xem nhịp chuyển biến</a>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="subtle-box small text-muted-theme">Chưa có lịch hẹn nào hoàn tất để phân tích chuyển biến.</div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const partnerInput = document.getElementById('schedPartnerInput');
+  const originSeedInput = document.getElementById('schedOriginSeed');
+  const newCountGroup = document.getElementById('newDeckCountGroup');
+  const newCountSelect = document.getElementById('schedNewCount');
+  const presetInput = document.getElementById('schedPresetInput');
+  const customDateInput = document.getElementById('schedCustomDate');
+  const noteInput = document.getElementById('schedNote');
+  const parentAttA = document.getElementById('schedParentAttA');
+  const parentAttB = document.getElementById('schedParentAttB');
+  const btnCreate = document.getElementById('btnCreateSchedule');
+
+  document.querySelectorAll('input[name="retakeMode"]').forEach((r) => {
+    r.addEventListener('change', () => {
+      newCountGroup.style.display = r.value === 'new_deck' && r.checked ? 'block' : 'none';
+    });
+  });
+
+  document.querySelectorAll('.js-pick-partner').forEach((btn) => {
+    btn.addEventListener('click', () => { partnerInput.value = btn.getAttribute('data-partner-val') || ''; });
+  });
+
+  document.querySelectorAll('.js-pick-seed').forEach((btn) => {
+    btn.addEventListener('click', () => { originSeedInput.value = btn.getAttribute('data-seed-val') || ''; });
+  });
+
+  document.querySelectorAll('.js-preset-time').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.js-preset-time').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const p = btn.getAttribute('data-preset') || '1m';
+      presetInput.value = p;
+      customDateInput.style.display = p === 'custom' ? 'block' : 'none';
+    });
+  });
+
+  btnCreate.addEventListener('click', async () => {
+    const partner = partnerInput.value.trim();
+    if (!partner) {
+      window.ddShowToast('Hãy nhập tên định danh hoặc email của bạn bè.', 'bi-exclamation-circle');
+      partnerInput.focus();
+      return;
+    }
+    const selectedModeEl = document.querySelector('input[name="retakeMode"]:checked');
+    const mode = selectedModeEl ? selectedModeEl.value : 'same_deck';
+    btnCreate.disabled = true;
+    try {
+      const res = await fetch('/api/schedules/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          partner_identifier: partner,
+          retake_mode: mode,
+          origin_seed_code: originSeedInput.value.trim().toUpperCase(),
+          question_count: Number(newCountSelect.value) || 20,
+          preset: presetInput.value,
+          custom_date: customDateInput.value,
+          note: noteInput.value.trim(),
+          parent_attempt_a_uid: parentAttA.value.trim(),
+          parent_attempt_b_uid: parentAttB.value.trim()
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        window.ddShowToast(data.error || 'Không thể tạo lịch hẹn.', 'bi-exclamation-triangle');
+        btnCreate.disabled = false;
+        return;
+      }
+      window.location.href = data.detail_url;
+    } catch {
+      window.ddShowToast('Lỗi kết nối máy chủ.', 'bi-wifi-off');
+      btnCreate.disabled = false;
+    }
+  });
+
+  document.querySelectorAll('.js-sched-respond').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const uid = btn.getAttribute('data-uid');
+      const decision = btn.getAttribute('data-decision');
+      const res = await fetch(`/api/schedules/${uid}/respond`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision })
+      });
+      const data = await res.json();
+      if (data.ok) window.location.reload();
+      else window.ddShowToast(data.error || 'Không thể xử lý.', 'bi-exclamation-triangle');
+    });
+  });
+})();
+</script>
+{% endblock %}

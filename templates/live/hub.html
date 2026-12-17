@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}Phòng cùng làm — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/live.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="row g-4 mb-4">
+  <div class="col-12 col-lg-6">
+    <section class="surface-card h-100">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <h2 class="h5 fw-bold mb-1">Tạo phòng mới</h2>
+          <p class="small text-muted-theme mb-0">Mời cặp đôi hoặc hội bạn thân cùng làm qua nhiều vòng</p>
+        </div>
+        <span class="topic-pill">Trực tiếp</span>
+      </div>
+
+      <div class="mb-3">
+        <label for="createRoomName" class="form-label">Tên phòng</label>
+        <input type="text" id="createRoomName" class="form-control" maxlength="100" placeholder="Ví dụ: Buổi tối cùng hội bạn">
+      </div>
+
+      <div class="mb-4">
+        <label for="createDisplayName" class="form-label">Tên hiển thị của bạn</label>
+        <input type="text" id="createDisplayName" class="form-control" maxlength="32" value="{{ current_display_name }}" placeholder="Nhập tên của bạn" {% if current_user %}readonly{% endif %}>
+      </div>
+
+      <button type="button" class="btn btn-accent w-100 py-3" id="btnCreateLiveRoom" {% if total_questions == 0 %}disabled{% endif %}>
+        <i class="bi bi-plus-circle me-1"></i> Mở phòng cùng làm
+      </button>
+    </section>
+  </div>
+
+  <div class="col-12 col-lg-6">
+    <section class="surface-card h-100 d-flex flex-column justify-content-between">
+      <div>
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <div>
+            <h2 class="h5 fw-bold mb-1">Tham gia bằng mã phòng</h2>
+            <p class="small text-muted-theme mb-0">Nhập mã 6 ký tự từ bạn bè để vào sảnh chờ ngay</p>
+          </div>
+          <span class="topic-pill">6 ký tự</span>
+        </div>
+
+        <div class="mb-3">
+          <label for="joinRoomCode" class="form-label">Mã phòng</label>
+          <input type="text" id="joinRoomCode" class="form-control text-uppercase fw-bold" maxlength="12" placeholder="Nhập mã phòng" style="letter-spacing:0.08em;">
+        </div>
+
+        <div class="mb-4">
+          <label for="joinDisplayName" class="form-label">Tên hiển thị của bạn</label>
+          <input type="text" id="joinDisplayName" class="form-control" maxlength="32" value="{{ current_display_name }}" placeholder="Nhập tên để mọi người nhận ra" {% if current_user %}readonly{% endif %}>
+        </div>
+      </div>
+
+      <button type="button" class="btn btn-outline-theme w-100 py-3" id="btnJoinLiveRoom">
+        <i class="bi bi-box-arrow-in-right me-1"></i> Vào phòng ngay
+      </button>
+    </section>
+  </div>
+</div>
+
+<section class="surface-card">
+  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+    <h3 class="h6 fw-bold mb-0"><i class="bi bi-clock-history me-2" style="color: var(--accent);"></i>Phòng bạn đã tham gia gần đây</h3>
+    <span class="small text-muted-theme">Mỗi phòng giữ trọn lịch sử các vòng và bảng tổng kết</span>
+  </div>
+
+  {% if recent_rooms %}
+  <div class="d-flex flex-column gap-2">
+    {% for r in recent_rooms %}
+    <div class="history-row">
+      <div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+          <span class="fw-bold">{{ r.title }}</span>
+          <span class="topic-pill py-0 px-2" style="font-size:0.72rem;">Mã {{ r.room_code }}</span>
+          <span class="small text-muted-theme">
+            {{ 'Đang chờ' if r.status == 'LOBBY' else ('Đang làm vòng ' ~ r.current_deck_order if r.status == 'IN_ROUND' else ('Quãng nghỉ đối chiếu' if r.status == 'INTERMISSION' else 'Đã tổng kết')) }}
+          </span>
+        </div>
+        <div class="small text-muted-theme">{{ r.members|length }} thành viên · {{ r.decks|length }} bộ câu hỏi</div>
+      </div>
+      <a href="{{ url_for('live.live_room_view', room_code=r.room_code) }}" class="btn btn-accent btn-sm px-3">Mở phòng</a>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="subtle-box small text-muted-theme text-center py-4">
+    Chưa có phòng nào gần đây. Tạo phòng mới và gửi mã 6 ký tự cho bạn bè để cùng bắt đầu.
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const btnCreate = document.getElementById('btnCreateLiveRoom');
+  const btnJoin = document.getElementById('btnJoinLiveRoom');
+  const createRoomName = document.getElementById('createRoomName');
+  const createDisplayName = document.getElementById('createDisplayName');
+  const joinRoomCode = document.getElementById('joinRoomCode');
+  const joinDisplayName = document.getElementById('joinDisplayName');
+
+  btnCreate.addEventListener('click', async () => {
+    const name = createDisplayName.value.trim();
+    if (!name) {
+      window.ddShowToast('Hãy nhập tên hiển thị trước khi mở phòng.', 'bi-exclamation-circle');
+      createDisplayName.focus();
+      return;
+    }
+    btnCreate.disabled = true;
+    try {
+      const res = await fetch('/api/live/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: createRoomName.value.trim(), display_name: name })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        window.ddShowToast(data.error || 'Không thể mở phòng.', 'bi-exclamation-triangle');
+        btnCreate.disabled = false;
+        return;
+      }
+      window.location.href = data.room_url;
+    } catch {
+      window.ddShowToast('Lỗi kết nối máy chủ.', 'bi-wifi-off');
+      btnCreate.disabled = false;
+    }
+  });
+
+  btnJoin.addEventListener('click', async () => {
+    const code = joinRoomCode.value.trim().toUpperCase();
+    const name = joinDisplayName.value.trim();
+    if (!code) {
+      window.ddShowToast('Hãy nhập mã phòng 6 ký tự.', 'bi-exclamation-circle');
+      joinRoomCode.focus();
+      return;
+    }
+    if (!name) {
+      window.ddShowToast('Hãy nhập tên hiển thị của bạn.', 'bi-exclamation-circle');
+      joinDisplayName.focus();
+      return;
+    }
+    btnJoin.disabled = true;
+    try {
+      const res = await fetch('/api/live/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ room_code: code, display_name: name })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        window.ddShowToast(data.error || 'Không tìm thấy phòng.', 'bi-exclamation-triangle');
+        btnJoin.disabled = false;
+        return;
+      }
+      window.location.href = data.room_url;
+    } catch {
+      window.ddShowToast('Lỗi kết nối máy chủ.', 'bi-wifi-off');
+      btnJoin.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

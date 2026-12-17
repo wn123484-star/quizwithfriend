@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Phòng {{ live_room.room_code }} — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/live.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="room-code-banner">
+  <div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+      <span class="topic-pill" id="roomPhaseBadge">Sảnh chờ</span>
+      <span class="sync-status-pill"><span class="live-dot"></span><span>Đồng bộ trực tiếp</span></span>
+    </div>
+    <h2 class="h4 fw-bold mb-0">{{ live_room.title }}</h2>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="text-end me-2">
+      <div class="small text-muted-theme">Mã phòng</div>
+      <div class="room-code-display">{{ live_room.room_code }}</div>
+    </div>
+    <button type="button" class="btn btn-accent btn-sm px-3 py-2" id="btnCopyRoomInvite">
+      <i class="bi bi-share me-1"></i> Chép lời mời
+    </button>
+    <button type="button" class="btn btn-outline-theme btn-sm px-3 py-2" id="btnRefreshLiveRoom">
+      <i class="bi bi-arrow-clockwise me-1"></i> Cập nhật
+    </button>
+  </div>
+</div>
+
+{% if not room_state.viewer_joined %}
+<section class="surface-card mb-4" id="guestJoinRoomBox">
+  <div class="row g-3 align-items-center">
+    <div class="col-12 col-md-7">
+      <h3 class="h5 fw-bold mb-1">Nhập tên để vào phòng ngay</h3>
+      <p class="small text-muted-theme mb-0">Bạn bè đang chờ trong phòng {{ live_room.room_code }}. Không cần đăng ký trước.</p>
+    </div>
+    <div class="col-12 col-md-5">
+      <div class="d-flex gap-2">
+        <input type="text" id="quickJoinRoomName" class="form-control" maxlength="32" placeholder="Nhập tên hiển thị...">
+        <button type="button" class="btn btn-accent flex-shrink-0 px-4" id="btnQuickJoinRoom">Vào phòng</button>
+      </div>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<div class="live-grid">
+  <aside class="d-flex flex-column gap-3">
+    <section class="surface-card">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-people me-2" style="color: var(--accent);"></i>Thành viên trong phòng</h3>
+        <span class="topic-pill" id="onlineCountPill">0 trực tuyến</span>
+      </div>
+      <div class="d-flex flex-column gap-2" id="membersListHost"></div>
+    </section>
+
+    <section class="surface-card" id="contributeDeckCard">
+      <h3 class="h6 fw-bold mb-2"><i class="bi bi-collection me-2" style="color: var(--accent);"></i>Góp bộ câu hỏi vào hàng đợi</h3>
+      <p class="small text-muted-theme mb-3">Mỗi thành viên có thể tạo ngẫu nhiên hoặc nhập mã có sẵn để cả phòng làm lần lượt.</p>
+      <div class="row g-2 mb-2">
+        <div class="col-5">
+          <select id="liveDeckCount" class="form-select">
+            <option value="10">10 câu</option>
+            <option value="20" selected>20 câu</option>
+            <option value="30">30 câu</option>
+            <option value="50">50 câu</option>
+          </select>
+        </div>
+        <div class="col-7">
+          <input type="text" id="liveDeckSeed" class="form-control text-uppercase" maxlength="16" placeholder="Để trống = ngẫu nhiên">
+        </div>
+      </div>
+      <button type="button" class="btn btn-accent w-100" id="btnAddLiveDeck">
+        <i class="bi bi-plus-lg me-1"></i> Thêm vào danh sách vòng
+      </button>
+    </section>
+  </aside>
+
+  <section class="d-flex flex-column gap-3">
+    <div id="livePhaseStage"></div>
+
+    <section class="surface-card">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <h3 class="h6 fw-bold mb-0"><i class="bi bi-list-ol me-2" style="color: var(--accent);"></i>Lộ trình các vòng chơi</h3>
+        <span class="small text-muted-theme" id="deckCountLabel">0 vòng</span>
+      </div>
+      <div class="d-flex flex-column gap-2" id="decksListHost"></div>
+    </section>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  window.DD_LIVE_BOOT = {
+    room_code: {{ live_room.room_code | tojson }},
+    room_url: {{ room_url | tojson }},
+    state: {{ room_state | tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/live_room.js') }}"></script>
+{% endblock %}

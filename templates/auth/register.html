@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Đăng ký — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell-wide">
+  <section class="surface-card">
+    <div class="text-center mb-4">
+      <span class="brand-logo-badge mx-auto mb-3" style="width:50px;height:50px;border-radius:16px;">
+        <svg class="brand-logo-svg" style="width:30px;height:30px;" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="13.5" cy="18" r="8.5" stroke="currentColor" stroke-width="2.6"/>
+          <circle cx="22.5" cy="18" r="8.5" stroke="currentColor" stroke-width="2.6" stroke-opacity="0.86"/>
+          <path d="M18 11.8C19.9 13.4 21 15.6 21 18C21 20.4 19.9 22.6 18 24.2C16.1 22.6 15 20.4 15 18C15 15.6 16.1 13.4 18 11.8Z" fill="currentColor"/>
+        </svg>
+      </span>
+      <h2 class="h4 fw-bold mb-1">Tạo tài khoản</h2>
+      <p class="small text-muted-theme mb-0">Lưu trọn hành trình và mở khóa lịch hẹn tương lai</p>
+    </div>
+
+    <a href="{{ url_for('auth.google_login') }}" class="btn btn-google w-100 mb-2">
+      <i class="bi bi-google" style="color: var(--accent);"></i>
+      <span>Đăng ký nhanh với Google</span>
+      {% if not google_enabled %}
+      <span class="btn-google-badge">Cần .env</span>
+      {% endif %}
+    </a>
+
+    <div class="divider-text">hoặc điền thông tin</div>
+
+    <form method="post" action="{{ url_for('auth.register', next=request.args.get('next', '')) }}">
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-sm-6">
+          <label for="regDisplayName" class="form-label">Tên hiển thị</label>
+          <input type="text" id="regDisplayName" name="display_name" class="form-control" maxlength="64" value="{{ display_name or '' }}" placeholder="Minh Anh" required>
+        </div>
+        <div class="col-12 col-sm-6">
+          <label for="regUsername" class="form-label">Tên định danh</label>
+          <input type="text" id="regUsername" name="username" class="form-control" maxlength="30" value="{{ username or '' }}" placeholder="minh_anh" required>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label for="regEmail" class="form-label">Email</label>
+        <input type="email" id="regEmail" name="email" class="form-control" value="{{ email or '' }}" placeholder="ban@email.com" required>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-sm-6">
+          <label for="regPassword" class="form-label">Mật khẩu</label>
+          <input type="password" id="regPassword" name="password" class="form-control" minlength="6" placeholder="Tối thiểu 6 ký tự" required>
+        </div>
+        <div class="col-12 col-sm-6">
+          <label for="regConfirm" class="form-label">Xác nhận mật khẩu</label>
+          <input type="password" id="regConfirm" name="confirm_password" class="form-control" minlength="6" placeholder="Nhập lại mật khẩu" required>
+        </div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label d-block">Màu biểu tượng</label>
+        <input type="hidden" name="avatar_seed" id="regAvatarInput" value="{{ avatar_seed or 'sage' }}">
+        <div class="d-flex flex-wrap gap-2">
+          {% for av in avatar_presets %}
+          <button type="button" class="avatar-option-btn js-avatar-pick {% if (avatar_seed or 'sage') == av.id %}selected{% endif %}" data-target-input="regAvatarInput" data-avatar-val="{{ av.id }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
+            <i class="bi bi-person-fill"></i>
+          </button>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="mb-4">
+        <label for="regThemeSelect" class="form-label">Giao diện mặc định</label>
+        <select name="theme_id" id="regThemeSelect" class="form-select">
+          {% for t in themes %}
+          <option value="{{ t.id }}" {% if (theme_id or active_theme.id) == t.id %}selected{% endif %}>{{ t.name }} · {{ t.mode_label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+
+      <button type="submit" class="btn btn-accent w-100 py-3">Tạo tài khoản</button>
+    </form>
+
+    <div class="text-center small text-muted-theme mt-4">
+      Đã có tài khoản?
+      <a href="{{ url_for('auth.login', next=request.args.get('next', '')) }}" class="fw-semibold text-decoration-none" style="color: var(--accent);">Đăng nhập ngay</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

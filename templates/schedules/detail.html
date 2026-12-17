@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Lịch hẹn lần {{ card.round_number }} — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/schedules.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="surface-card mb-4">
+  <div class="d-flex flex-wrap align-items-start justify-content-between gap-3">
+    <div>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <span class="topic-pill">Lịch hẹn lần {{ card.round_number }}</span>
+        <span class="topic-pill">{{ card.retake_mode_label }}</span>
+        <span class="small text-muted-theme">Mã {{ card.target_seed }} · {{ card.question_count }} câu</span>
+      </div>
+      <h2 class="h4 fw-bold mb-1">Cùng {{ card.partner_name }}</h2>
+      <p class="small text-muted-theme mb-0">Ngày mở khóa: <strong>{{ card.scheduled_for_display }}</strong>{% if card.note %} · "{{ card.note }}"{% endif %}</p>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      {% if card.can_accept %}
+      <button type="button" class="btn btn-accent js-detail-respond" data-decision="accept"><i class="bi bi-check2-circle me-1"></i> Chấp nhận lịch hẹn</button>
+      <button type="button" class="btn btn-outline-theme js-detail-respond" data-decision="decline">Từ chối</button>
+      {% elif card.status in ('open', 'waiting_partner') and not card.my_done %}
+      <button type="button" class="btn btn-accent px-4" id="btnEnterScheduleQuiz"><i class="bi bi-play-fill me-1"></i> Vào làm bài ngay</button>
+      {% elif card.status not in ('completed', 'declined', 'cancelled') %}
+      <button type="button" class="btn btn-outline-theme btn-sm js-detail-respond" data-decision="cancel">Hủy lịch hẹn</button>
+      {% endif %}
+      <a href="{{ url_for('schedules.schedules_hub') }}" class="btn btn-outline-theme">Tất cả lịch hẹn</a>
+    </div>
+  </div>
+</section>
+
+{% if card.status != 'completed' %}
+<section class="surface-card text-center py-5">
+  <span class="mode-icon-badge mx-auto"><i class="bi bi-calendar-heart"></i></span>
+  {% if card.status == 'pending_accept' %}
+  <h3 class="h5 fw-bold mb-2">Đang chờ {{ card.partner_name }} xác nhận lời hẹn</h3>
+  <p class="small text-muted-theme mb-0">Ngay khi đối phương đồng ý, lịch hẹn sẽ được kích hoạt theo mốc thời gian đã chọn.</p>
+  {% elif card.status == 'scheduled' %}
+  <h3 class="h5 fw-bold mb-2">Còn {{ card.days_left }} ngày {{ card.hours_left }} giờ nữa sẽ mở khóa</h3>
+  <p class="small text-muted-theme mb-0">Hệ thống sẽ gửi thông báo ngay khi đến ngày hẹn {{ card.scheduled_date }}.</p>
+  {% elif card.status == 'open' %}
+  <h3 class="h5 fw-bold mb-2">Lịch hẹn đã mở khóa</h3>
+  <p class="small text-muted-theme mb-3">Bấm nút Vào làm bài ngay ở góc trên để hoàn thành lượt của bạn.</p>
+  {% elif card.status == 'waiting_partner' %}
+  <h3 class="h5 fw-bold mb-2">{{ 'Bạn đã hoàn tất lượt này' if card.my_done else card.partner_name ~ ' đã hoàn tất trước rồi' }}</h3>
+  <p class="small text-muted-theme mb-0">{{ 'Báo cáo Nhịp chuyển biến sẽ tự động mở khóa ngay khi ' ~ card.partner_name ~ ' hoàn thành.' if card.my_done else 'Hoàn thành lượt của bạn ngay để mở khóa báo cáo Nhịp chuyển biến.' }}</p>
+  {% else %}
+  <h3 class="h5 fw-bold mb-2">Lịch hẹn đã khép lại</h3>
+  <p class="small text-muted-theme mb-0">Bạn có thể tạo một lịch hẹn mới bất cứ lúc nào.</p>
+  {% endif %}
+</section>
+{% else %}
+
+<div id="driftDashboardHost">
+  <div class="kpi-grid-4 mb-4" id="driftKpiGrid"></div>
+
+  <div class="row g-4 mb-4">
+    <div class="col-12 col-lg-6">
+      <section class="surface-card h-100">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h3 class="h6 fw-bold mb-0"><i class="bi bi-graph-up me-2" style="color: var(--accent);"></i>Hành trình đồng điệu qua các lần</h3>
+          <span class="small text-muted-theme">Tỷ lệ %</span>
+        </div>
+        <div class="chart-canvas-wrap"><canvas id="timelineChart"></canvas></div>
+      </section>
+    </div>
+    <div class="col-12 col-lg-6">
+      <section class="surface-card h-100">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+          <h3 class="h6 fw-bold mb-0"><i class="bi bi-diagram-3 me-2" style="color: var(--accent);"></i>Bản đồ chủ đề · Lần trước vs Lần này</h3>
+          <span class="small text-muted-theme" id="radarShiftHighlight"></span>
+        </div>
+        <div class="chart-canvas-wrap"><canvas id="radarChart"></canvas></div>
+      </section>
+    </div>
+  </div>
+
+  <section class="surface-card mb-4">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div>
+        <h3 class="h6 fw-bold mb-1"><i class="bi bi-unlock me-2" style="color: var(--accent);"></i>Công tắc mở khóa chi tiết cho lần hẹn này</h3>
+        <div class="small text-muted-theme" id="driftConsentCaption"></div>
+      </div>
+      <div class="d-flex align-items-center gap-3">
+        <button type="button" class="btn btn-outline-theme btn-sm" id="btnRefreshDrift"><i class="bi bi-arrow-clockwise me-1"></i> Cập nhật mới nhất</button>
+        <div class="form-check form-switch m-0">
+          <input class="form-check-input m-0" type="checkbox" role="switch" id="driftConsentSwitch">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="surface-card mb-4" id="transitionMatrixSection" style="display:none;">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div>
+        <h3 class="h6 fw-bold mb-1"><i class="bi bi-shuffle me-2" style="color: var(--accent);"></i>Ma trận nhịp chuyển biến 5 trạng thái</h3>
+        <p class="small text-muted-theme mb-0">Phân tách chính xác sự thay đổi góc nhìn của từng người trên từng câu hỏi</p>
+      </div>
+      <span class="topic-pill" id="swapCountBadge" style="display:none;"></span>
+    </div>
+
+    <div class="matrix-grid mb-3" id="matrixSummaryGrid"></div>
+    <div class="d-flex flex-column gap-2" id="transitionItemsHost"></div>
+  </section>
+
+  <section class="surface-card" id="aiEvalBridgeCard">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-3">
+      <div>
+        <h3 class="h6 fw-bold mb-1"><i class="bi bi-stars me-2" style="color: var(--accent);"></i>Góc nhìn phân tích sâu bằng AI</h3>
+        <p class="small text-muted-theme mb-0">Phân tích chuyên sâu hành trình chuyển biến bằng Groq AI xoay vòng đa key sẽ kích hoạt ở gói Patch 5.</p>
+      </div>
+      <a href="{{ url_for('quiz.result_view', attempt_uid=drift_report.my_attempt_uid, partner=drift_report.partner_attempt_uid) }}" class="btn btn-outline-theme btn-sm">
+        Mở trang kết quả đầy đủ
+      </a>
+    </div>
+  </section>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if vendor_assets.chartjs %}
+<script src="{{ url_for('static', filename='vendor/chartjs/chart.umd.min.js') }}"></script>
+{% else %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+{% endif %}
+<script>
+  window.DD_SCHEDULE_BOOT = {
+    schedule_uid: {{ card.schedule_uid | tojson }},
+    card: {{ card | tojson }},
+    drift: {{ drift_report | tojson }}
+  };
+</script>
+<script src="{{ url_for('static', filename='js/schedules.js') }}"></script>
+{% endblock %}

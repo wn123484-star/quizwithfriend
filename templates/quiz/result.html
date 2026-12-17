@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% block title %}Kết quả mã {{ room.seed_code }} — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+{% endblock %}
+
+{% block content %}
+{% if live_room %}
+<div class="resume-banner">
+  <div class="d-flex align-items-center gap-2">
+    <i class="bi bi-people-fill fs-5" style="color: var(--accent);"></i>
+    <div>
+      <div class="fw-semibold small">Vòng chơi thuộc Phòng cùng làm · {{ live_room.title }} · {{ live_room.room_code }}</div>
+      <div class="text-muted-theme" style="font-size: 0.77rem;">Sau khi xem chi tiết và đối chiếu, quay lại phòng để bấm sẵn sàng sang vòng tiếp theo.</div>
+    </div>
+  </div>
+  <a href="{{ url_for('live.live_room_view', room_code=live_room.room_code) }}" class="btn btn-accent btn-sm px-3 py-2">
+    <i class="bi bi-arrow-left me-1"></i> Quay lại Phòng cùng làm
+  </a>
+</div>
+{% endif %}
+
+<div class="result-grid">
+  <section class="surface-card sticky-desktop">
+    <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+      <div>
+        <h2 class="h5 fw-bold mb-1">Hoàn tất lượt trả lời</h2>
+        <p class="small text-muted-theme mb-0">{{ result_boot.completed_at }}</p>
+      </div>
+      <span class="topic-pill">Mã {{ room.seed_code }}</span>
+    </div>
+
+    <div class="subtle-box mb-3">
+      <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <span class="small fw-bold"><i class="bi bi-share me-1" style="color: var(--accent);"></i>Liên kết mời không giới hạn</span>
+        <button type="button" class="btn btn-accent btn-sm py-1 px-3" id="btnCopyInviteResult">
+          <i class="bi bi-copy me-1"></i> Chép link
+        </button>
+      </div>
+      <div class="small text-muted-theme text-truncate">{{ result_boot.invite_url }}</div>
+    </div>
+
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+      <span class="sync-status-pill" id="liveSyncStatus"><span class="live-dot"></span><span id="liveSyncText">Đang đồng bộ trực tiếp</span></span>
+      <button type="button" class="btn btn-outline-theme btn-sm py-1 px-2" id="btnManualRefresh">
+        <i class="bi bi-arrow-clockwise me-1"></i> Cập nhật mới nhất
+      </button>
+    </div>
+
+    <div id="partnerPickerSection" class="mb-3" style="display:none;">
+      <div class="small fw-semibold text-muted-theme mb-2">Đối chiếu với bạn bè:</div>
+      <div class="d-flex flex-wrap gap-2" id="partnerPillHost"></div>
+    </div>
+
+    <div id="comparisonSummaryHost" class="mb-3"></div>
+
+    <div id="consentControlHost" class="mb-3" style="display:none;">
+      <div class="consent-box">
+        <div class="d-flex align-items-center justify-content-between gap-2">
+          <div>
+            <div class="small fw-bold"><i class="bi bi-unlock me-1" style="color: var(--accent);"></i>Mở khóa góc nhìn chi tiết</div>
+            <div class="text-muted-theme" style="font-size: 0.76rem;" id="consentStatusCaption">Mặc định chỉ hiện bức tranh tổng quan</div>
+          </div>
+          <div class="form-check form-switch m-0">
+            <input class="form-check-input m-0" type="checkbox" role="switch" id="mutualConsentSwitch">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <label class="toggle-feature-row mb-3" for="revealAllSwitch">
+      <div>
+        <div class="small fw-semibold">Mở chi tiết cho cả nhóm này</div>
+        <div class="text-muted-theme" style="font-size: 0.74rem;">Áp dụng nhanh cho mọi bạn bè chung liên kết mời</div>
+      </div>
+      <div class="form-check form-switch m-0">
+        <input class="form-check-input m-0" type="checkbox" role="switch" id="revealAllSwitch" {% if result_boot.default_reveal_public %}checked{% endif %}>
+      </div>
+    </label>
+
+    <div class="d-grid gap-2">
+      <button type="button" class="btn btn-accent py-2" id="btnExportPng">
+        <i class="bi bi-file-earmark-image me-1"></i> Xuất ảnh báo cáo PNG
+      </button>
+      <div class="d-flex gap-2">
+        <a href="{{ url_for('quiz.quick_setup') }}" class="btn btn-outline-theme btn-sm flex-fill">Bộ câu hỏi mới</a>
+        <a href="{{ schedule_link }}" class="btn btn-outline-theme btn-sm flex-fill">Hẹn làm lại</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="surface-card">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div class="d-flex flex-wrap gap-2">
+        <button type="button" class="chip-btn active js-result-tab" data-tab="details">Chi tiết & đối chiếu</button>
+        <button type="button" class="chip-btn js-result-tab" data-tab="group_stats">Thống kê nhóm</button>
+        <button type="button" class="chip-btn js-result-tab" data-tab="community_stats">Thống kê toàn web</button>
+      </div>
+      <span class="small text-muted-theme" id="lastRefreshedAt">Vừa xong</span>
+    </div>
+
+    <div id="tabPanelDetails">
+      <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3" id="detailFilterHeader" style="display:none;">
+        <div class="d-flex gap-2">
+          <button type="button" class="chip-btn active js-review-filter" data-filter="all" id="btnFilterAll">Tất cả</button>
+          <button type="button" class="chip-btn js-review-filter" data-filter="match" id="btnFilterMatch">Đồng điệu</button>
+          <button type="button" class="chip-btn js-review-filter" data-filter="diff" id="btnFilterDiff">Khác biệt</button>
+        </div>
+        <span class="small text-muted-theme" id="reviewSummaryCount"></span>
+      </div>
+      <div class="d-flex flex-column gap-2" id="reviewListHost"></div>
+    </div>
+
+    <div id="tabPanelGroupStats" style="display:none;"></div>
+    <div id="tabPanelCommunityStats" style="display:none;"></div>
+  </section>
+</div>
+
+<div class="modal fade" id="pngPreviewModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title h6 fw-bold">Ảnh báo cáo kết quả sắc nét</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+      </div>
+      <div class="modal-body text-center">
+        <div id="pngLoadingBox" class="py-4" style="display:none;">
+          <div class="spinner-border" style="color: var(--accent);"></div>
+          <div class="small text-muted-theme mt-2">Đang kết xuất ảnh báo cáo...</div>
+        </div>
+        <img id="pngPreviewImg" class="img-fluid rounded-3" style="display:none;" alt="Ảnh báo cáo Tần Số">
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-accent w-100" id="btnDownloadPng" disabled>
+          <i class="bi bi-download me-1"></i> Tải ảnh PNG về máy
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="report-capture-wrapper" aria-hidden="true"></div>
+{% endblock %}
+
+{% block extra_js %}
+{% if vendor_assets.html2canvas %}
+<script src="{{ url_for('static', filename='vendor/html2canvas/html2canvas.min.js') }}"></script>
+{% else %}
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
+{% endif %}
+<script>
+  window.DD_RESULT_BOOT = {{ result_boot | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/quiz_result.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,12 @@
+Flask>=3.1.0,<4.0
+Flask-SQLAlchemy>=3.1.1,<4.0
+Flask-SocketIO>=5.5.0,<6.0
+SQLAlchemy>=2.0.38,<3.0
+PyMySQL>=1.1.1,<2.0
+cryptography>=44.0.0
+Authlib>=1.4.0,<2.0
+python-dotenv>=1.0.1,<2.0
+bcrypt>=4.2.1,<5.0
+requests>=2.32.3,<3.0
+waitress>=3.0.2,<4.0
+simple-websocket>=1.1.0,<2.0

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="{{ active_theme.id }}" data-mode="{{ active_theme.mode }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>{% block title %}{{ brand_name }} — {{ brand_tagline }}{% endblock %}</title>
+  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+  <link rel="shortcut icon" href="{{ url_for('static', filename='img/favicon.svg') }}">
+
+  {% if vendor_assets.font_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/fonts/be-vietnam-pro.css') }}">
+  {% else %}
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
+  {% endif %}
+
+  {% if vendor_assets.bootstrap_css %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}">
+  {% else %}
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  {% endif %}
+
+  {% if vendor_assets.bootstrap_icons %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/bootstrap-icons/bootstrap-icons.min.css') }}">
+  {% else %}
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  {% endif %}
+
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/themes.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  {% block extra_css %}{% endblock %}
+</head>
+<body>
+  <div class="toast-host" id="toastHost"></div>
+
+  <header class="site-header">
+    <div class="site-container">
+      <div class="header-inner">
+        <a href="{{ url_for('main.home') }}" class="brand-mark">
+          <span class="brand-logo-badge" aria-hidden="true">
+            <svg class="brand-logo-svg" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="13.5" cy="18" r="8.5" stroke="currentColor" stroke-width="2.6"/>
+              <circle cx="22.5" cy="18" r="8.5" stroke="currentColor" stroke-width="2.6" stroke-opacity="0.86"/>
+              <path d="M18 11.8C19.9 13.4 21 15.6 21 18C21 20.4 19.9 22.6 18 24.2C16.1 22.6 15 20.4 15 18C15 15.6 16.1 13.4 18 11.8Z" fill="currentColor"/>
+            </svg>
+          </span>
+          <div>
+            <h1 class="brand-title">{{ brand_name }}</h1>
+            <p class="brand-sub d-none d-sm-block">{{ brand_tagline }}</p>
+          </div>
+        </a>
+
+        <nav class="desktop-nav" aria-label="Điều hướng chính">
+          <a href="{{ url_for('main.home') }}" class="nav-pill-link {% if request.endpoint == 'main.home' %}active{% endif %}">
+            <i class="bi bi-house"></i><span>Trang chủ</span>
+          </a>
+          <a href="{{ url_for('quiz.quick_setup') }}" class="nav-pill-link {% if request.endpoint and request.endpoint.startswith('quiz.') %}active{% endif %}">
+            <i class="bi bi-send"></i><span>Gửi nhanh</span>
+          </a>
+          <a href="{{ url_for('live.live_hub') }}" class="nav-pill-link {% if request.endpoint and request.endpoint.startswith('live.') %}active{% endif %}">
+            <i class="bi bi-people"></i><span>Phòng cùng làm</span>
+          </a>
+          <a href="{{ url_for('schedules.schedules_hub') }}" class="nav-pill-link {% if request.endpoint and request.endpoint.startswith('schedules.') %}active{% endif %}">
+            <i class="bi bi-calendar-heart"></i><span>Lịch hẹn</span>
+          </a>
+          <a href="{{ url_for('main.history') }}" class="nav-pill-link {% if request.endpoint == 'main.history' %}active{% endif %}">
+            <i class="bi bi-clock-history"></i><span>Lịch sử</span>
+          </a>
+        </nav>
+
+        <div class="header-actions">
+          <div class="dropdown">
+            <button type="button" class="btn-icon" id="btnNotifDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Thông báo">
+              <i class="bi bi-bell"></i>
+              <span class="notif-dot-badge" id="notifUnreadBadge" style="{% if not unread_notifications_count %}display:none;{% endif %}">{{ unread_notifications_count }}</span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end notif-panel">
+              <div class="d-flex align-items-center justify-content-between px-2 pb-2 mb-2 border-bottom" style="border-color: var(--border-color) !important;">
+                <span class="fw-bold small">Thông báo</span>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="btnMarkAllRead" style="color: var(--accent); font-size: 0.76rem;">Đánh dấu đã đọc</button>
+              </div>
+              <div id="notifListHost" class="d-flex flex-column gap-1" style="max-height: 320px; overflow-y: auto;">
+                <div class="text-center small text-muted-theme py-3">Đang tải thông báo...</div>
+              </div>
+            </div>
+          </div>
+
+          <button type="button" class="btn-icon" data-bs-toggle="modal" data-bs-target="#themePickerModal" title="Chọn phong cách giao diện">
+            <i class="bi bi-palette2"></i>
+          </button>
+          <button type="button" class="btn-icon d-none d-sm-inline-flex" id="btnThemeQuickToggle" title="Chuyển sáng tối">
+            <i class="bi {% if active_theme.mode == 'dark' %}bi-sun{% else %}bi-moon-stars{% endif %}" id="themeQuickIcon"></i>
+          </button>
+
+          {% if current_user %}
+          <div class="dropdown">
+            <button type="button" class="avatar-chip" data-bs-toggle="dropdown" aria-expanded="false">
+              <span class="avatar-circle" style="background:{{ current_avatar.bg }};color:{{ current_avatar.fg }};">{{ current_user.display_name[:1]|upper }}</span>
+              <span class="d-none d-md-inline">{{ current_user.display_name }}</span>
+              <i class="bi bi-chevron-down small text-muted-theme d-none d-md-inline"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li class="px-3 py-2">
+                <div class="fw-bold small">{{ current_user.display_name }}</div>
+                <div class="text-muted-theme" style="font-size: 0.74rem;">@{{ current_user.username }}</div>
+              </li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="{{ url_for('auth.profile') }}"><i class="bi bi-person-gear me-2"></i>Hồ sơ cá nhân</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('schedules.schedules_hub') }}"><i class="bi bi-calendar-heart me-2"></i>Lịch hẹn tương lai</a></li>
+              {% if current_user.is_staff() %}
+              <li><a class="dropdown-item" href="{{ url_for('main.admin_placeholder') }}"><i class="bi bi-shield-check me-2"></i>Trung tâm quản trị</a></li>
+              {% endif %}
+              <li><hr class="dropdown-divider"></li>
+              <li>
+                <form method="post" action="{{ url_for('auth.logout') }}" class="m-0">
+                  <button type="submit" class="dropdown-item text-danger"><i class="bi bi-box-arrow-right me-2"></i>Đăng xuất</button>
+                </form>
+              </li>
+            </ul>
+          </div>
+          {% elif current_guest %}
+          <div class="dropdown">
+            <button type="button" class="avatar-chip" data-bs-toggle="dropdown" aria-expanded="false">
+              <span class="avatar-circle" style="background:var(--accent-soft);color:var(--accent);">{{ current_guest.display_name[:1]|upper }}</span>
+              <span class="d-none d-md-inline">{{ current_guest.display_name }}</span>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li class="px-3 py-2">
+                <div class="fw-bold small">{{ current_guest.display_name }}</div>
+                <div class="text-muted-theme" style="font-size: 0.74rem;">Trải nghiệm nhanh</div>
+              </li>
+              <li><hr class="dropdown-divider"></li>
+              <li><a class="dropdown-item" href="{{ url_for('auth.register') }}"><i class="bi bi-person-plus me-2"></i>Lưu thành tài khoản</a></li>
+              <li><a class="dropdown-item" href="{{ url_for('auth.login') }}"><i class="bi bi-box-arrow-in-right me-2"></i>Đăng nhập</a></li>
+            </ul>
+          </div>
+          {% else %}
+          <a href="{{ url_for('auth.login') }}" class="btn btn-accent btn-sm px-3 py-2">Đăng nhập</a>
+          {% endif %}
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-main">
+    <div class="site-container">
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+          {% for category, message in messages %}
+            <div class="flash-banner flash-{{ category }}">
+              <div class="small fw-medium">{{ message }}</div>
+              <button type="button" class="btn-close btn-sm" onclick="this.parentElement.remove()" aria-label="Đóng"></button>
+            </div>
+          {% endfor %}
+        {% endif %}
+      {% endwith %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-container">
+      <div class="footer-grid">
+        <div>
+          <a href="{{ url_for('main.home') }}" class="brand-mark mb-2">
+            <span class="brand-logo-badge" style="width:36px;height:36px;border-radius:11px;" aria-hidden="true">
+              <svg class="brand-logo-svg" style="width:22px;height:22px;" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <circle cx="13.5" cy="18" r="8.5" stroke="currentColor" stroke-width="2.6"/>
+                <circle cx="22.5" cy="18" r="8.5" stroke="currentColor" stroke-width="2.6" stroke-opacity="0.86"/>
+                <path d="M18 11.8C19.9 13.4 21 15.6 21 18C21 20.4 19.9 22.6 18 24.2C16.1 22.6 15 20.4 15 18C15 15.6 16.1 13.4 18 11.8Z" fill="currentColor"/>
+              </svg>
+            </span>
+            <div>
+              <div class="fw-bold">{{ brand_name }}</div>
+              <div class="small text-muted-theme">{{ brand_tagline }}</div>
+            </div>
+          </a>
+          <p class="small text-muted-theme mt-2 mb-0">
+            Kho {{ "{:,}".format(bank_question_count).replace(",", ".") }} câu hỏi chọn lọc thuộc {{ bank_category_count }} chủ đề dành cho bạn bè và cặp đôi.
+          </p>
+        </div>
+
+        <div>
+          <div class="footer-heading">Khám phá</div>
+          <ul class="footer-links">
+            <li><a href="{{ url_for('quiz.quick_setup') }}"><i class="bi bi-send"></i>Gửi nhanh mã kết nối</a></li>
+            <li><a href="{{ url_for('live.live_hub') }}"><i class="bi bi-people"></i>Phòng cùng làm trực tiếp</a></li>
+            <li><a href="{{ url_for('schedules.schedules_hub') }}"><i class="bi bi-calendar-heart"></i>Lịch hẹn tương lai</a></li>
+          </ul>
+        </div>
+
+        <div>
+          <div class="footer-heading">Cá nhân</div>
+          <ul class="footer-links">
+            <li><a href="{{ url_for('main.history') }}"><i class="bi bi-clock-history"></i>Lịch sử hành trình</a></li>
+            {% if current_user %}
+            <li><a href="{{ url_for('auth.profile') }}"><i class="bi bi-person-gear"></i>Hồ sơ & bảo mật</a></li>
+            {% if current_user.is_staff() %}
+            <li><a href="{{ url_for('main.admin_placeholder') }}"><i class="bi bi-shield-check"></i>Trung tâm quản trị</a></li>
+            {% endif %}
+            {% else %}
+            <li><a href="{{ url_for('auth.login') }}"><i class="bi bi-box-arrow-in-right"></i>Đăng nhập</a></li>
+            <li><a href="{{ url_for('auth.register') }}"><i class="bi bi-person-plus"></i>Tạo tài khoản mới</a></li>
+            {% endif %}
+          </ul>
+        </div>
+
+        <div>
+          <div class="footer-heading">Tiện ích nhanh</div>
+          <ul class="footer-links">
+            <li><button type="button" data-bs-toggle="modal" data-bs-target="#themePickerModal"><i class="bi bi-palette2"></i>Đổi giao diện · 12 bảng màu</button></li>
+            <li><a href="{{ url_for('main.home') }}"><i class="bi bi-sun"></i>Góc nhìn hôm nay</a></li>
+            <li><a href="{{ url_for('api_health') }}"><i class="bi bi-activity"></i>Trạng thái hệ thống</a></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <nav class="mobile-bottom-nav" aria-label="Điều hướng di động">
+    <a href="{{ url_for('main.home') }}" class="mobile-nav-item {% if request.endpoint == 'main.home' %}active{% endif %}">
+      <i class="bi bi-house-fill"></i><span>Trang chủ</span>
+    </a>
+    <a href="{{ url_for('quiz.quick_setup') }}" class="mobile-nav-item {% if request.endpoint and request.endpoint.startswith('quiz.') %}active{% endif %}">
+      <i class="bi bi-send-fill"></i><span>Gửi nhanh</span>
+    </a>
+    <a href="{{ url_for('live.live_hub') }}" class="mobile-nav-item {% if request.endpoint and request.endpoint.startswith('live.') %}active{% endif %}">
+      <i class="bi bi-people-fill"></i><span>Phòng chung</span>
+    </a>
+    <a href="{{ url_for('schedules.schedules_hub') }}" class="mobile-nav-item {% if request.endpoint and request.endpoint.startswith('schedules.') %}active{% endif %}">
+      <i class="bi bi-calendar-heart-fill"></i><span>Lịch hẹn</span>
+    </a>
+  </nav>
+
+  <div class="modal fade" id="themePickerModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title h6 fw-bold"><i class="bi bi-palette2 me-2" style="color: var(--accent);"></i>Chọn giao diện · 12 bảng màu</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+        </div>
+        <div class="modal-body">
+          <p class="small text-muted-theme mb-3">Giao diện đã chọn được lưu tự động cho phiên làm việc và tài khoản của bạn.</p>
+          <div class="theme-grid theme-grid-3">
+            {% for t in all_themes %}
+            <button type="button" class="theme-card {% if active_theme.id == t.id %}active{% endif %}" data-theme-pick="{{ t.id }}">
+              <div class="theme-swatches">
+                <span class="swatch-dots">
+                  <span class="swatch-dot" style="background:{{ t.colors[0] }};"></span>
+                  <span class="swatch-dot" style="background:{{ t.colors[1] }};"></span>
+                  <span class="swatch-dot" style="background:{{ t.colors[2] }};"></span>
+                </span>
+                <span class="theme-mode-tag">{{ t.mode_label }}</span>
+              </div>
+              <div class="theme-name">
+                <span>{{ t.name }}</span>
+                <i class="bi bi-check-circle-fill js-theme-check" style="color: var(--accent); {% if active_theme.id != t.id %}display:none;{% endif %}"></i>
+              </div>
+            </button>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    window.DD_THEMES = {{ all_themes | tojson }};
+  </script>
+
+  {% if vendor_assets.bootstrap_js %}
+  <script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+  {% else %}
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  {% endif %}
+
+  {% if vendor_assets.socketio_js %}
+  <script src="{{ url_for('static', filename='vendor/socketio/socket.io.min.js') }}"></script>
+  {% endif %}
+
+  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

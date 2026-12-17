@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Đăng nhập — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <section class="surface-card">
+    <div class="text-center mb-4">
+      <span class="brand-logo-badge mx-auto mb-3" style="width:50px;height:50px;border-radius:16px;">
+        <svg class="brand-logo-svg" style="width:30px;height:30px;" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="13.5" cy="18" r="8.5" stroke="currentColor" stroke-width="2.6"/>
+          <circle cx="22.5" cy="18" r="8.5" stroke="currentColor" stroke-width="2.6" stroke-opacity="0.86"/>
+          <path d="M18 11.8C19.9 13.4 21 15.6 21 18C21 20.4 19.9 22.6 18 24.2C16.1 22.6 15 20.4 15 18C15 15.6 16.1 13.4 18 11.8Z" fill="currentColor"/>
+        </svg>
+      </span>
+      <h2 class="h4 fw-bold mb-1">Đăng nhập</h2>
+      <p class="small text-muted-theme mb-0">Đồng bộ lịch sử, thông báo và lịch hẹn trên mọi thiết bị</p>
+    </div>
+
+    <a href="{{ url_for('auth.google_login') }}" class="btn btn-google w-100 mb-2">
+      <i class="bi bi-google" style="color: var(--accent);"></i>
+      <span>Tiếp tục với Google</span>
+      {% if not google_enabled %}
+      <span class="btn-google-badge">Cần .env</span>
+      {% endif %}
+    </a>
+
+    <div class="divider-text">hoặc bằng tài khoản</div>
+
+    <form method="post" action="{{ url_for('auth.login', next=request.args.get('next', '')) }}">
+      <div class="mb-3">
+        <label for="loginIdentifier" class="form-label">Tên định danh hoặc Email</label>
+        <input type="text" id="loginIdentifier" name="identifier" class="form-control" value="{{ identifier or '' }}" placeholder="Nhập tên định danh hoặc email" required autofocus>
+      </div>
+      <div class="mb-3">
+        <label for="loginPassword" class="form-label">Mật khẩu</label>
+        <input type="password" id="loginPassword" name="password" class="form-control" placeholder="Nhập mật khẩu" required>
+      </div>
+      <div class="d-flex align-items-center justify-content-between mb-4">
+        <div class="form-check m-0">
+          <input class="form-check-input" type="checkbox" id="rememberCheck" name="remember" checked>
+          <label class="form-check-label small text-muted-theme ms-1" for="rememberCheck">Ghi nhớ đăng nhập</label>
+        </div>
+      </div>
+      <button type="submit" class="btn btn-accent w-100 py-3">Đăng nhập</button>
+    </form>
+
+    <div class="text-center small text-muted-theme mt-4">
+      Chưa có tài khoản?
+      <a href="{{ url_for('auth.register', next=request.args.get('next', '')) }}" class="fw-semibold text-decoration-none" style="color: var(--accent);">Đăng ký ngay</a>
+    </div>
+  </section>
+</div>
+{% endblock %}

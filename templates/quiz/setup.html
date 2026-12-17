@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Gửi nhanh — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+{% endblock %}
+
+{% block content %}
+{% if ongoing_attempt %}
+<div class="resume-banner">
+  <div class="d-flex align-items-center gap-2">
+    <i class="bi bi-clock-history fs-5" style="color: var(--accent);"></i>
+    <div>
+      <div class="fw-semibold small">Tiếp tục lượt đang làm · Mã {{ ongoing_attempt.room.seed_code }} · Câu {{ ongoing_attempt.current_index + 1 }}/{{ ongoing_attempt.room.question_count }}</div>
+      <div class="text-muted-theme" style="font-size: 0.77rem;">Toàn bộ lựa chọn đã được lưu an toàn trên hệ thống.</div>
+    </div>
+  </div>
+  <a href="{{ url_for('quiz.play_quiz', attempt_uid=ongoing_attempt.attempt_uid) }}" class="btn btn-accent btn-sm px-3 py-2">
+    <i class="bi bi-play-fill me-1"></i> Tiếp tục ngay
+  </a>
+</div>
+{% endif %}
+
+<div class="row g-4">
+  <div class="col-12 col-lg-7">
+    <section class="surface-card">
+      <div class="d-flex align-items-center justify-content-between mb-3">
+        <div>
+          <h2 class="h5 fw-bold mb-1">Tạo bộ câu hỏi Gửi nhanh</h2>
+          <p class="small text-muted-theme mb-0">Mời bạn bè không giới hạn và tự động lưu tiến độ</p>
+        </div>
+        <span class="topic-pill">{{ "{:,}".format(total_questions).replace(",", ".") }} câu</span>
+      </div>
+
+      {% if total_questions == 0 %}
+      <div class="subtle-box small text-muted-theme mb-3">
+        Chưa có dữ liệu câu hỏi. Vui lòng thêm tệp JSON vào thư mục <code>data/question_banks/</code>.
+      </div>
+      {% endif %}
+
+      <div class="mb-3">
+        <label for="setupPlayerName" class="form-label">Tên hiển thị</label>
+        <input type="text" id="setupPlayerName" class="form-control" maxlength="32" value="{{ current_display_name }}" placeholder="Nhập tên hoặc biệt danh" {% if current_user %}readonly{% endif %}>
+      </div>
+
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-sm-5">
+          <label for="setupCountSelect" class="form-label">Số câu mỗi lượt</label>
+          <select id="setupCountSelect" class="form-select">
+            <option value="10">10 câu · Nhanh</option>
+            <option value="20" selected>20 câu · Tiêu chuẩn</option>
+            <option value="30">30 câu · Sâu sắc</option>
+            <option value="50">50 câu · Trọn vẹn</option>
+          </select>
+        </div>
+        <div class="col-12 col-sm-7">
+          <label for="setupSeedInput" class="form-label">Mã bộ câu hỏi</label>
+          <div class="seed-group">
+            <input type="text" id="setupSeedInput" class="form-control text-uppercase" maxlength="16" value="{{ default_seed }}">
+            <button type="button" class="seed-action-btn" id="btnGenSeed" title="Tạo mã mới ít trùng lặp">
+              <i class="bi bi-shuffle"></i>
+            </button>
+            <button type="button" class="seed-action-btn" id="btnCopySeed" title="Sao chép mã">
+              <i class="bi bi-copy"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <label class="toggle-feature-row mb-4" id="setupAutoAdvanceRow" for="setupAutoAdvanceSwitch">
+        <div>
+          <div class="small fw-semibold"><i class="bi bi-fast-forward-circle me-1" style="color: var(--accent);"></i> Tự động chuyển câu sau khi chọn</div>
+          <div class="text-muted-theme" style="font-size: 0.76rem;">Tự chuyển sau 0,35 giây và vẫn quay lại sửa thoải mái</div>
+        </div>
+        <div class="form-check form-switch m-0">
+          <input class="form-check-input m-0" type="checkbox" role="switch" id="setupAutoAdvanceSwitch">
+        </div>
+      </label>
+
+      <button type="button" class="btn btn-accent w-100 py-3" id="btnStartQuickQuiz" {% if total_questions == 0 %}disabled{% endif %}>
+        <i class="bi bi-play-fill me-1"></i> Bắt đầu & tạo liên kết mời
+      </button>
+    </section>
+  </div>
+
+  <div class="col-12 col-lg-5">
+    <section class="surface-card h-100 d-flex flex-column justify-content-between gap-3">
+      <div>
+        <h3 class="h6 fw-bold mb-2"><i class="bi bi-shield-check me-2" style="color: var(--accent);"></i>Quy trình gọn nhẹ</h3>
+        <div class="subtle-box small text-muted-theme d-flex flex-column gap-2">
+          <div><strong>1. Bộ câu hỏi cân bằng:</strong> Tự phối trộn đều từ {{ total_categories }} chủ đề và giữ cố định cho mã kết nối này.</div>
+          <div><strong>2. Lưu tức thì:</strong> Tải lại trang hay đổi thiết bị vẫn giữ nguyên toàn bộ đáp án đã chọn.</div>
+          <div><strong>3. Đồng thuận 2 chiều:</strong> Mặc định chỉ xem tổng quan. Chi tiết từng câu chỉ mở khi cả hai cùng gạt công tắc đồng ý.</div>
+        </div>
+      </div>
+
+      <div>
+        <h3 class="h6 fw-bold mb-2"><i class="bi bi-link-45deg me-2" style="color: var(--accent);"></i>Tham gia bằng mã mời</h3>
+        <div class="d-flex gap-2">
+          <input type="text" id="joinCodeInput" class="form-control text-uppercase" placeholder="Nhập mã G-XXXXXX hoặc DD-XXXX">
+          <button type="button" class="btn btn-outline-theme flex-shrink-0" id="btnJoinByCode">Mở ngay</button>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const nameInput = document.getElementById('setupPlayerName');
+  const countSelect = document.getElementById('setupCountSelect');
+  const seedInput = document.getElementById('setupSeedInput');
+  const autoSwitch = document.getElementById('setupAutoAdvanceSwitch');
+  const autoRow = document.getElementById('setupAutoAdvanceRow');
+  const btnGen = document.getElementById('btnGenSeed');
+  const btnCopy = document.getElementById('btnCopySeed');
+  const btnStart = document.getElementById('btnStartQuickQuiz');
+  const joinInput = document.getElementById('joinCodeInput');
+  const btnJoin = document.getElementById('btnJoinByCode');
+
+  autoSwitch.addEventListener('change', () => {
+    autoRow.classList.toggle('is-on', autoSwitch.checked);
+  });
+
+  async function refreshSeed() {
+    try {
+      const res = await fetch('/api/quick/seed', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question_count: Number(countSelect.value) || 20 })
+      });
+      const data = await res.json();
+      if (data.ok && data.seed_code) {
+        seedInput.value = data.seed_code;
+      }
+    } catch {}
+  }
+
+  btnGen.addEventListener('click', refreshSeed);
+  countSelect.addEventListener('change', refreshSeed);
+
+  btnCopy.addEventListener('click', async () => {
+    const val = seedInput.value.trim().toUpperCase();
+    if (!val) return;
+    try {
+      await navigator.clipboard.writeText(val);
+      window.ddShowToast(`Đã sao chép mã bộ câu hỏi: ${val}`);
+    } catch {}
+  });
+
+  btnStart.addEventListener('click', async () => {
+    const name = nameInput.value.trim();
+    if (!name) {
+      window.ddShowToast('Hãy nhập tên hiển thị của bạn trước.', 'bi-exclamation-circle');
+      nameInput.focus();
+      return;
+    }
+    btnStart.disabled = true;
+    try {
+      const res = await fetch('/api/quick/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          player_name: name,
+          question_count: Number(countSelect.value) || 20,
+          seed_code: seedInput.value.trim().toUpperCase(),
+          auto_advance: autoSwitch.checked
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        window.ddShowToast(data.error || 'Không thể khởi tạo lượt trả lời.', 'bi-exclamation-triangle');
+        btnStart.disabled = false;
+        return;
+      }
+      window.location.href = data.play_url;
+    } catch {
+      window.ddShowToast('Kết nối gián đoạn, vui lòng thử lại.', 'bi-wifi-off');
+      btnStart.disabled = false;
+    }
+  });
+
+  btnJoin.addEventListener('click', () => {
+    const code = joinInput.value.trim().toUpperCase();
+    if (!code) return;
+    if (code.startsWith('G-')) {
+      window.location.href = `/g/${encodeURIComponent(code)}`;
+    } else {
+      window.location.href = `/r/${encodeURIComponent(code)}`;
+    }
+  });
+})();
+</script>
+{% endblock %}

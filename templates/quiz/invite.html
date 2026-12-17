@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Lời mời mã {{ room.seed_code }} — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+{% endblock %}
+
+{% block content %}
+<div class="auth-shell-wide">
+  <section class="surface-card">
+    <div class="text-center mb-4">
+      <span class="mode-icon-badge mx-auto"><i class="bi bi-envelope-paper-heart"></i></span>
+      <span class="topic-pill mb-2">Mã bộ câu hỏi · {{ room.seed_code }}</span>
+      <h2 class="h4 fw-bold mb-2">Lời mời khám phá {{ brand_name }}</h2>
+      <p class="small text-muted-theme mb-0">
+        Bộ câu hỏi gồm <strong>{{ room.question_count }} câu</strong> · Đã có <strong>{{ completed_count }}</strong> người hoàn tất.
+      </p>
+    </div>
+
+    {% if existing_completed %}
+    <div class="subtle-box mb-3 text-center">
+      <div class="small fw-semibold mb-2">Bạn đã hoàn tất bộ câu hỏi này trước đó.</div>
+      <a href="{{ url_for('quiz.result_view', attempt_uid=existing_completed.attempt_uid) }}" class="btn btn-accent btn-sm px-4">
+        Xem kết quả & đối chiếu
+      </a>
+    </div>
+    {% endif %}
+
+    <div class="mb-3">
+      <label for="invitePlayerName" class="form-label">Tên hiển thị</label>
+      <input type="text" id="invitePlayerName" class="form-control" maxlength="32" value="{{ current_display_name }}" placeholder="Nhập tên để bạn bè nhận ra" {% if current_user %}readonly{% endif %}>
+    </div>
+
+    <div class="subtle-box small text-muted-theme mb-4">
+      <i class="bi bi-lock me-1" style="color: var(--accent);"></i>
+      Lựa chọn của bạn bè được ẩn hoàn toàn trong lúc bạn trả lời. Hoàn tất xong hệ thống sẽ hiển thị ngay mức độ đồng điệu.
+    </div>
+
+    <button type="button" class="btn btn-accent w-100 py-3" id="btnAcceptInvite">
+      <i class="bi bi-play-fill me-1"></i> Bắt đầu trả lời
+    </button>
+  </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const btn = document.getElementById('btnAcceptInvite');
+  const nameInput = document.getElementById('invitePlayerName');
+  btn.addEventListener('click', async () => {
+    const name = nameInput.value.trim();
+    if (!name) {
+      window.ddShowToast('Hãy nhập tên hiển thị của bạn trước.', 'bi-exclamation-circle');
+      nameInput.focus();
+      return;
+    }
+    btn.disabled = true;
+    try {
+      const res = await fetch('/api/quick/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          player_name: name,
+          group_code: {{ share_group.group_code | tojson }}
+        })
+      });
+      const data = await res.json();
+      if (!data.ok) {
+        window.ddShowToast(data.error || 'Không thể tham gia lúc này.', 'bi-exclamation-triangle');
+        btn.disabled = false;
+        return;
+      }
+      window.location.href = data.play_url;
+    } catch {
+      window.ddShowToast('Lỗi kết nối máy chủ.', 'bi-wifi-off');
+      btn.disabled = false;
+    }
+  });
+})();
+</script>
+{% endblock %}

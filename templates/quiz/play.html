@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Trả lời mã {{ attempt.room.seed_code }} — {{ brand_name }}{% endblock %}
+{% block extra_css %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/quiz.css') }}">
+{% endblock %}
+
+{% block content %}
+{% if schedule %}
+<div class="resume-banner">
+  <div class="d-flex align-items-center gap-2">
+    <i class="bi bi-calendar-heart fs-5" style="color: var(--accent);"></i>
+    <div>
+      <div class="fw-semibold small">Đang thực hiện Lịch hẹn tương lai · Lần {{ schedule.round_number }} · {{ 'Mã bộ câu hỏi cũ' if schedule.retake_mode == 'same_deck' else 'Mã bộ câu hỏi mới' }}</div>
+      <div class="text-muted-theme" style="font-size: 0.77rem;">Hoàn tất lượt này để mở báo cáo Nhịp chuyển biến góc nhìn.</div>
+    </div>
+  </div>
+  <a href="{{ url_for('schedules.schedule_detail', schedule_uid=schedule.schedule_uid) }}" class="btn btn-outline-theme btn-sm px-3">
+    Về lịch hẹn
+  </a>
+</div>
+{% elif live_room %}
+<div class="resume-banner">
+  <div class="d-flex align-items-center gap-2">
+    <i class="bi bi-broadcast fs-5" style="color: var(--accent);"></i>
+    <div>
+      <div class="fw-semibold small">Đang trong Phòng cùng làm · {{ live_room.title }} · Mã phòng {{ live_room.room_code }}</div>
+      <div class="text-muted-theme" style="font-size: 0.77rem;">Hoàn tất vòng này để tự động trở về quãng nghỉ đối chiếu cùng cả phòng.</div>
+    </div>
+  </div>
+  <a href="{{ url_for('live.live_room_view', room_code=live_room.room_code) }}" class="btn btn-outline-theme btn-sm px-3">
+    Về sảnh phòng
+  </a>
+</div>
+{% endif %}
+
+<div class="quiz-grid">
+  <section class="surface-card">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <span class="small fw-bold" style="color: var(--accent);" id="quizProgressLabel">Câu 1 / {{ attempt.room.question_count }}</span>
+      <div class="d-flex align-items-center gap-2">
+        <span class="sync-status-pill" id="syncBadge"><span class="live-dot"></span><span id="syncText">Đã lưu trên hệ thống</span></span>
+        <span class="small text-muted-theme" id="quizHeaderAnswered">Đã trả lời 0 / {{ attempt.room.question_count }}</span>
+      </div>
+    </div>
+
+    <div class="quiz-progress-track mb-3">
+      <div class="quiz-progress-fill" id="quizProgressFill" style="width: 0%;"></div>
+    </div>
+
+    <div class="quiz-toolbar">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <button type="button" class="tool-toggle-btn" id="btnToggleTtsQuestion" title="Đọc câu hỏi · Phím R">
+          <i class="bi bi-volume-mute" id="iconTtsQuestion"></i>
+          <span>Đọc câu hỏi</span>
+          <kbd class="kbd-hint">R</kbd>
+        </button>
+        <button type="button" class="tool-toggle-btn" id="btnToggleTtsOptions" title="Đọc phương án · Phím O">
+          <i class="bi bi-volume-mute" id="iconTtsOptions"></i>
+          <span>Đọc phương án</span>
+          <kbd class="kbd-hint">O</kbd>
+        </button>
+        <select id="ttsRateSelect" class="rate-select" style="display:none;">
+          <option value="0.9">0.9x</option>
+          <option value="1" selected>1.0x</option>
+          <option value="1.15">1.15x</option>
+          <option value="1.3">1.3x</option>
+        </select>
+      </div>
+      <button type="button" class="tool-toggle-btn" id="btnToggleAutoAdvance" title="Tự chuyển câu · Phím G">
+        <i class="bi bi-fast-forward-circle" id="iconAutoAdvance"></i>
+        <span>Tự chuyển câu</span>
+        <kbd class="kbd-hint">G</kbd>
+      </button>
+    </div>
+
+    <div id="questionStage" class="question-stage">
+      <div class="question-header-row">
+        <div class="question-text" id="questionText"></div>
+        <button type="button" class="speak-mini-btn" id="btnSpeakQuestionNow" title="Nghe đọc hoặc dừng · Phím Space">
+          <i class="bi bi-volume-up" id="iconSpeakQuestionNow"></i>
+        </button>
+      </div>
+      <div class="option-list" id="optionList"></div>
+    </div>
+
+    <div class="desktop-nav-actions">
+      <button type="button" class="btn btn-outline-theme flex-fill js-prev-q d-inline-flex align-items-center justify-content-center gap-2">
+        <i class="bi bi-arrow-left"></i><span>Câu trước</span><kbd class="kbd-hint">←</kbd>
+      </button>
+      <button type="button" class="btn btn-accent flex-fill js-next-q d-inline-flex align-items-center justify-content-center gap-2">
+        <span class="js-next-label">Câu tiếp</span><i class="bi bi-arrow-right js-next-icon"></i><kbd class="kbd-hint">→</kbd>
+      </button>
+    </div>
+  </section>
+
+  <aside class="surface-card sticky-desktop">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+      <div>
+        <div class="small text-muted-theme">Mã bộ câu hỏi</div>
+        <div class="fw-bold">{{ attempt.room.seed_code }}</div>
+      </div>
+      <button type="button" class="btn btn-outline-theme btn-sm py-1 px-2" id="btnCopyInvitePlay">
+        <i class="bi bi-send me-1"></i> Chép link mời
+      </button>
+    </div>
+
+    <div class="subtle-box mb-3 py-2 px-3 d-flex justify-content-between align-items-center">
+      <span class="small text-muted-theme">Đã trả lời</span>
+      <span class="small fw-bold" id="quizAnsweredLabel">0 / {{ attempt.room.question_count }}</span>
+    </div>
+
+    <div class="small fw-semibold text-muted-theme mb-2">Chuyển nhanh câu hỏi</div>
+    <div class="dot-nav mb-3" id="dotNav"></div>
+
+    <div class="subtle-box small text-muted-theme mb-3 d-none d-lg-block">
+      <div class="fw-semibold mb-1"><i class="bi bi-keyboard me-1" style="color: var(--accent);"></i>Phím tắt nhanh</div>
+      <div>Chọn đáp án: <strong>A–D</strong> hoặc <strong>1–4</strong></div>
+      <div>Chuyển câu: <strong>← / → / Enter</strong></div>
+      <div>Đọc câu: <strong>Space</strong> · Tự chuyển: <strong>G</strong></div>
+    </div>
+
+    <button type="button" class="btn btn-outline-theme btn-sm w-100 py-2" id="btnResetAttemptPlay">
+      <i class="bi bi-arrow-counterclockwise me-1"></i> Làm lại lượt này
+    </button>
+  </aside>
+</div>
+
+<div class="quiz-sticky-bar">
+  <button type="button" class="btn btn-outline-theme flex-fill js-prev-q">
+    <i class="bi bi-arrow-left me-1"></i> Câu trước
+  </button>
+  <button type="button" class="btn btn-accent flex-fill js-next-q">
+    <span class="js-next-label">Câu tiếp</span>
+    <i class="bi bi-arrow-right ms-1 js-next-icon"></i>
+  </button>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  window.DD_QUIZ_BOOT = {{ quiz_boot | tojson }};
+</script>
+<script src="{{ url_for('static', filename='js/quiz_play.js') }}"></script>
+{% endblock %}

@@ -1,0 +1,133 @@
+.live-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+}
+
+@media (min-width: 960px) {
+  .live-grid {
+    grid-template-columns: 360px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+}
+
+.room-code-banner {
+  background: linear-gradient(135deg, var(--accent-soft), transparent);
+  border: 1.5px solid var(--accent);
+  border-radius: var(--radius-lg);
+  padding: 16px 20px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.room-code-display {
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+}
+
+.member-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.presence-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.presence-dot.online {
+  background-color: var(--match-color);
+  box-shadow: 0 0 0 3px var(--match-soft);
+}
+
+.presence-dot.offline {
+  background-color: var(--text-secondary);
+  opacity: 0.45;
+}
+
+.deck-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: var(--radius-md);
+  background-color: var(--bg-subtle);
+  border: 1.5px solid var(--border-color);
+  transition: border-color 0.16s ease;
+}
+
+.deck-card.is-active {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+.deck-card.is-completed {
+  border-color: var(--match-color);
+  background-color: var(--match-soft);
+}
+
+.phase-stage-card {
+  border: 1.5px solid var(--accent);
+  background: linear-gradient(145deg, var(--accent-soft), transparent);
+  border-radius: var(--radius-lg);
+  padding: 22px;
+}
+
+.ready-meter-track {
+  height: 8px;
+  background-color: var(--bg-subtle);
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+}
+
+.ready-meter-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--accent), var(--accent-hover));
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.status-chip.ready {
+  background-color: var(--match-soft);
+  color: var(--match-color);
+}
+
+.status-chip.waiting {
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-color);
+}
+
+.status-chip.playing {
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}

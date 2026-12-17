@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ feature_title }} — {{ brand_name }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell-wide">
+  <section class="surface-card text-center py-5">
+    <span class="mode-icon-badge mx-auto"><i class="bi bi-layers"></i></span>
+    <h2 class="h4 fw-bold mb-2">{{ feature_title }}</h2>
+    <p class="small text-muted-theme mb-4">{{ feature_desc }}</p>
+    <div class="subtle-box small mb-4">
+      Gói cập nhật kế tiếp: <strong>{{ patch_name }}</strong>
+    </div>
+    <a href="{{ url_for('main.home') }}" class="btn btn-accent px-4">
+      <i class="bi bi-arrow-left me-1"></i> Quay lại trang chủ
+    </a>
+  </section>
+</div>
+{% endblock %}
