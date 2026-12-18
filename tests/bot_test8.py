@@ -18,8 +18,10 @@ def run_bot_test_8():
     flask_app.config["TESTING"] = True
     backend_name = flask_app.config.get("DB_BACKEND", "unknown").upper()
 
-    assert len(AVATAR_PRESETS) == 10
+    assert len(AVATAR_PRESETS) >= 12
     assert all("<svg" in a["svg"] for a in AVATAR_PRESETS)
+    assert resolve_avatar("white_fox")["id"] == "white_fox"
+    assert resolve_avatar("black_cat")["id"] == "black_cat"
     assert resolve_avatar("capybara")["id"] == "capybara"
     assert resolve_avatar("sage")["id"] == "fox"
 
@@ -84,7 +86,7 @@ def run_bot_test_8():
                 db.session.delete(room)
                 db.session.commit()
 
-    print(f"Bot Test #8 [{backend_name}]: 10 Avatar Chibi + Sanitizer diet dict/% + Live Preview + Xoa lich su & 403 deu DAT!")
+    print(f"Bot Test #8 [{backend_name}]: 12 Avatar Chibi (co Cao Bach Tuyet & Meo Den) + Sanitizer + Xoa lich su deu DAT!")
 
 
 if __name__ == "__main__":
