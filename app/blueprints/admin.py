@@ -9,7 +9,9 @@ from app.models.user import User
 from app.services.admin_service import (
     add_groq_keys_bulk,
     build_admin_analytics,
+    cleanup_stale_guests,
     list_audit_logs,
+    list_guests_paginated,
     list_questions_paginated,
     list_users_paginated,
     serialize_groq_key,
@@ -121,6 +123,27 @@ def api_list_users():
     role_filter = request.args.get("role", "all").strip()
     data = list_users_paginated(page=page, per_page=per_page, search=search, role_filter=role_filter)
     return jsonify({"ok": True, **data})
+
+
+@admin_bp.route("/api/guests", methods=["GET"])
+@staff_required
+def api_list_guests():
+    page = request.args.get("page", 1, type=int)
+    per_page = request.args.get("per_page", 20, type=int)
+    search = request.args.get("search", "").strip()
+    status_filter = request.args.get("status", "all").strip()
+    data = list_guests_paginated(page=page, per_page=per_page, search=search, status_filter=status_filter)
+    return jsonify({"ok": True, **data})
+
+
+@admin_bp.route("/api/guests/cleanup", methods=["POST"])
+@admin_only
+def api_cleanup_guests():
+    data = request.get_json(silent=True) or {}
+    days = int(data.get("days") or 30)
+    deleted = cleanup_stale_guests(days=days)
+    log_audit("admin_cleanup_guests", "guest_session", "stale", json.dumps({"days": days, "deleted": deleted}))
+    return jsonify({"ok": True, "deleted": deleted})
 
 
 @admin_bp.route("/api/users/<int:uid>/update", methods=["POST"])

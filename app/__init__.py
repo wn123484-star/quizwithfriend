@@ -10,6 +10,7 @@ from app.services.auth_service import (
     attach_guest_cookie_if_needed,
     get_active_theme_id,
     load_current_identity,
+    record_site_visitor,
 )
 from app.services.notification_service import get_unread_count
 from app.services.oauth_service import is_google_oauth_configured, register_oauth_clients
@@ -139,6 +140,7 @@ def create_app(skip_bootstrap=False):
     @flask_app.before_request
     def before_every_request():
         load_current_identity()
+        record_site_visitor()
         if request.method in ("POST", "PUT", "DELETE", "PATCH") and not flask_app.config.get("TESTING"):
             origin = request.headers.get("Origin")
             if origin:

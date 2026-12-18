@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 import bcrypt
 from app.extensions import BigIntPK, db
 
@@ -15,7 +15,7 @@ class User(db.Model):
     email = db.Column(db.String(160), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=True)
     display_name = db.Column(db.String(64), nullable=False)
-    avatar_seed = db.Column(db.String(32), nullable=False, default="sage")
+    avatar_seed = db.Column(db.String(32), nullable=False, default="fox")
     role = db.Column(db.String(16), nullable=False, default="user", index=True)
     theme_id = db.Column(db.String(24), nullable=False, default="sage")
     is_active = db.Column(db.Boolean, nullable=False, default=True)
@@ -70,3 +70,20 @@ class GuestSession(db.Model):
     user_agent = db.Column(db.String(255), nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     last_seen_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+
+class SiteVisitor(db.Model):
+    __tablename__ = "site_visitors"
+
+    id = db.Column(BigIntPK, primary_key=True, autoincrement=True)
+    visit_date = db.Column(db.Date, nullable=False, default=date.today, index=True)
+    visitor_hash = db.Column(db.String(64), nullable=False, index=True)
+    user_agent = db.Column(db.String(255), nullable=True)
+    last_path = db.Column(db.String(160), nullable=True)
+    page_views = db.Column(db.Integer, nullable=False, default=1)
+    first_seen_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    last_seen_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+
+    __table_args__ = (
+        db.UniqueConstraint("visit_date", "visitor_hash", name="uq_site_visitor_day_hash"),
+    )

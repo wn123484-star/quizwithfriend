@@ -1,5 +1,4 @@
-import json
-from datetime import timedelta
+from datetime import date, timedelta
 from sqlalchemy import desc, func
 from app.extensions import db
 from app.models.bank import Category, ImportBatch, Question, QuestionOption
@@ -7,20 +6,42 @@ from app.models.live import LiveRoom
 from app.models.quiz import ComparisonConsent, QuizAttempt, QuizRoom
 from app.models.schedule import RetakeSchedule
 from app.models.system import AIApiKey, AIEvaluation, AuditLog
-from app.models.user import GuestSession, User
+from app.models.user import GuestSession, SiteVisitor, User
 from app.services.groq_service import get_ai_config, utcnow
 from app.utils.crypto import encrypt_secret, mask_api_key, sha256_text
 from app.utils.themes import format_vn_time, to_vn_time
+
+
+def _summarize_user_agent(ua_str):
+    s = str(ua_str or "")
+    low = s.lower()
+    device = "Di động" if any(k in low for k in ("mobile", "android", "iphone", "ipad")) else "Máy tính"
+    if "edg/" in low:
+        browser = "Edge"
+    elif "chrome/" in low and "safari/" in low:
+        browser = "Chrome"
+    elif "firefox/" in low:
+        browser = "Firefox"
+    elif "safari/" in low:
+        browser = "Safari"
+    else:
+        browser = "Khác"
+    return f"{device} · {browser}"
 
 
 def build_admin_analytics():
     now = utcnow()
     seven_days_ago = now - timedelta(days=6)
 
-    # 1. Tong quan tang truong
     total_users = User.query.count()
     active_users = User.query.filter_by(is_active=True).count()
     total_guests = GuestSession.query.count()
+    converted_guests = GuestSession.query.filter(GuestSession.claimed_by_user_id.isnot(None)).count()
+    guest_conversion_rate = round((converted_guests / total_guests) * 100, 1) if total_guests else 0.0
+
+    today_visitors = SiteVisitor.query.filter_by(visit_date=date.today()).count()
+    total_visitors = SiteVisitor.query.count()
+
     total_rooms = QuizRoom.query.count()
     total_attempts = QuizAttempt.query.count()
     completed_attempts = QuizAttempt.query.filter_by(status="completed").count()
@@ -29,7 +50,6 @@ def build_admin_analytics():
     total_questions = Question.query.count()
     total_categories = Category.query.count()
 
-    # 2. Hoat dong 7 ngay gan nhat (UTC+7)
     vn_today = to_vn_time(now).date()
     day_keys = [(vn_today - timedelta(days=i)) for i in range(6, -1, -1)]
     day_map = {d.isoformat(): {"label": d.strftime("%d/%m"), "started": 0, "completed": 0} for d in day_keys}
@@ -47,7 +67,6 @@ def build_admin_analytics():
 
     daily_activity = [day_map[d.isoformat()] for d in day_keys]
 
-    # 3. Phan bo chu de ngan hang cau hoi
     cat_rows = (
         db.session.query(Category.name, func.count(Question.id))
         .outerjoin(Question, (Question.category_id == Category.id) & (Question.is_active.is_(True)))
@@ -57,7 +76,6 @@ def build_admin_analytics():
     )
     category_distribution = [{"name": name, "count": int(cnt)} for name, cnt in cat_rows]
 
-    # 4. Tuong tac & Dong dieu
     total_consents = ComparisonConsent.query.count()
     mutual_unlocked = ComparisonConsent.query.filter_by(a_consent=True, b_consent=True).count()
     mutual_reveal_rate = round((mutual_unlocked / total_consents) * 100, 1) if total_consents else 0.0
@@ -66,7 +84,6 @@ def build_admin_analytics():
     tts_attempts = QuizAttempt.query.filter_by(used_tts=True).count()
     auto_adv_attempts = QuizAttempt.query.filter_by(used_auto_advance=True).count()
 
-    # 5. Phong cung lam & Lich hen
     live_total = LiveRoom.query.count()
     live_active = LiveRoom.query.filter(LiveRoom.status.in_(["LOBBY", "IN_ROUND", "INTERMISSION"])).count()
     live_finished = LiveRoom.query.filter_by(status="FINISHED").count()
@@ -76,7 +93,6 @@ def build_admin_analytics():
         RetakeSchedule.status.in_(["pending_accept", "scheduled", "open", "waiting_partner"])
     ).count()
 
-    # 6. Hieu suat Dong co Danh gia (Groq Da Key)
     cfg = get_ai_config()
     all_keys = AIApiKey.query.filter_by(provider="groq").all()
     keys_active = sum(1 for k in all_keys if k.is_active)
@@ -106,6 +122,10 @@ def build_admin_analytics():
             "total_users": total_users,
             "active_users": active_users,
             "total_guests": total_guests,
+            "converted_guests": converted_guests,
+            "guest_conversion_rate": guest_conversion_rate,
+            "today_visitors": today_visitors,
+            "total_visitors": total_visitors,
             "total_rooms": total_rooms,
             "total_attempts": total_attempts,
             "completed_attempts": completed_attempts,
@@ -277,6 +297,81 @@ def list_users_paginated(page=1, per_page=20, search="", role_filter="all"):
             for u in users
         ],
     }
+
+
+def list_guests_paginated(page=1, per_page=20, search="", status_filter="all"):
+    safe_page = max(1, int(page or 1))
+    safe_per = max(5, min(int(per_page or 20), 100))
+
+    query = GuestSession.query
+    q_str = str(search or "").strip()
+    if q_str:
+        like_pat = f"%{q_str}%"
+        query = query.filter(GuestSession.display_name.ilike(like_pat))
+    if status_filter == "active":
+        query = query.filter(GuestSession.claimed_by_user_id.is_(None))
+    elif status_filter == "converted":
+        query = query.filter(GuestSession.claimed_by_user_id.isnot(None))
+
+    total = query.count()
+    guests = (
+        query.order_by(desc(GuestSession.last_seen_at), desc(GuestSession.id))
+        .offset((safe_page - 1) * safe_per)
+        .limit(safe_per)
+        .all()
+    )
+
+    guest_ids = [g_obj.id for g_obj in guests]
+    att_counts = {}
+    if guest_ids:
+        rows = (
+            db.session.query(QuizAttempt.guest_session_id, func.count(QuizAttempt.id))
+            .filter(QuizAttempt.guest_session_id.in_(guest_ids))
+            .group_by(QuizAttempt.guest_session_id)
+            .all()
+        )
+        att_counts = {gid: int(cnt) for gid, cnt in rows}
+
+    claimed_uids = {g_obj.claimed_by_user_id for g_obj in guests if g_obj.claimed_by_user_id}
+    u_map = {u.id: u.username for u in User.query.filter(User.id.in_(claimed_uids)).all()} if claimed_uids else {}
+
+    return {
+        "page": safe_page,
+        "per_page": safe_per,
+        "total": total,
+        "pages": max(1, (total + safe_per - 1) // safe_per),
+        "today_visitors": SiteVisitor.query.filter_by(visit_date=date.today()).count(),
+        "total_visitors": SiteVisitor.query.count(),
+        "items": [
+            {
+                "id": g_obj.id,
+                "display_name": g_obj.display_name,
+                "device_summary": _summarize_user_agent(g_obj.user_agent),
+                "attempts_count": att_counts.get(g_obj.id, 0),
+                "is_converted": g_obj.claimed_by_user_id is not None,
+                "claimed_username": u_map.get(g_obj.claimed_by_user_id, ""),
+                "created_at": format_vn_time(g_obj.created_at, "%H:%M %d/%m/%Y"),
+                "last_seen_at": format_vn_time(g_obj.last_seen_at, "%H:%M %d/%m/%Y"),
+            }
+            for g_obj in guests
+        ],
+    }
+
+
+def cleanup_stale_guests(days=30):
+    cutoff = utcnow() - timedelta(days=max(1, int(days or 30)))
+    candidates = GuestSession.query.filter(
+        GuestSession.claimed_by_user_id.is_(None),
+        GuestSession.last_seen_at < cutoff,
+    ).all()
+    deleted = 0
+    for g_obj in candidates:
+        has_attempts = QuizAttempt.query.filter_by(guest_session_id=g_obj.id).first() is not None
+        if not has_attempts:
+            db.session.delete(g_obj)
+            deleted += 1
+    db.session.commit()
+    return deleted
 
 
 def serialize_groq_key(k):

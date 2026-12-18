@@ -8,7 +8,7 @@
 <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
   <div>
     <h2 class="h4 fw-bold mb-1"><i class="bi bi-shield-check me-2" style="color: var(--accent);"></i>Trung tâm Quản trị</h2>
-    <p class="small text-muted-theme mb-0">6 trụ cột phân tích, ngân hàng câu hỏi, phân quyền người dùng và kho xoay vòng Groq Đa Key</p>
+    <p class="small text-muted-theme mb-0">6 trụ cột phân tích, ngân hàng câu hỏi, người dùng, khách vãng lai và kho xoay vòng Groq Đa Key</p>
   </div>
   <div class="d-flex gap-2">
     <button type="button" class="btn btn-outline-theme btn-sm" id="btnAdminSyncBanks">
@@ -24,7 +24,8 @@
   <div class="admin-tabs-strip">
     <button type="button" class="admin-tab-btn active js-admin-tab" data-tab="overview"><i class="bi bi-speedometer2"></i><span>Tổng quan 6 trụ cột</span></button>
     <button type="button" class="admin-tab-btn js-admin-tab" data-tab="questions"><i class="bi bi-database"></i><span>Ngân hàng câu hỏi</span></button>
-    <button type="button" class="admin-tab-btn js-admin-tab" data-tab="users"><i class="bi bi-people"></i><span>Người dùng</span></button>
+    <button type="button" class="admin-tab-btn js-admin-tab" data-tab="users"><i class="bi bi-people"></i><span>Tài khoản</span></button>
+    <button type="button" class="admin-tab-btn js-admin-tab" data-tab="guests"><i class="bi bi-person-badge"></i><span>Khách vãng lai</span></button>
     {% if current_user.is_admin() %}
     <button type="button" class="admin-tab-btn js-admin-tab" data-tab="groq"><i class="bi bi-key"></i><span>Kho Groq Đa Key</span></button>
     {% endif %}
@@ -174,6 +175,62 @@
   </section>
 </div>
 
+<div id="adminTabGuests" style="display:none;">
+  <section class="surface-card">
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+      <div>
+        <h3 class="h6 fw-bold mb-1"><i class="bi bi-person-badge me-2" style="color: var(--accent);"></i>Danh sách Khách vãng lai & Lượt ghé thăm</h3>
+        <div class="small text-muted-theme" id="guestVisitorSummary">Đang tải thống kê lượt ghé thăm...</div>
+      </div>
+      {% if current_user.is_admin() %}
+      <button type="button" class="btn btn-outline-theme btn-sm" id="btnCleanupGuests">
+        <i class="bi bi-trash3 me-1"></i> Dọn phiên khách rỗng &gt;30 ngày
+      </button>
+      {% endif %}
+    </div>
+
+    <div class="row g-2 mb-3">
+      <div class="col-12 col-md-6">
+        <input type="text" id="gSearchInput" class="form-control" placeholder="Tìm theo tên hiển thị của khách...">
+      </div>
+      <div class="col-6 col-md-4">
+        <select id="gStatusFilter" class="form-select">
+          <option value="all">Mọi trạng thái</option>
+          <option value="active">Đang là khách</option>
+          <option value="converted">Đã gộp thành tài khoản</option>
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <button type="button" class="btn btn-accent w-100 h-100" id="btnFilterGuests">Lọc</button>
+      </div>
+    </div>
+
+    <div class="table-responsive">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Tên hiển thị</th>
+            <th>Trạng thái</th>
+            <th>Số lượt làm</th>
+            <th>Thiết bị</th>
+            <th>Tạo lúc</th>
+            <th>Hoạt động cuối</th>
+          </tr>
+        </thead>
+        <tbody id="adminGuestsBody"></tbody>
+      </table>
+    </div>
+
+    <div class="d-flex align-items-center justify-content-between mt-3">
+      <span class="small text-muted-theme" id="gPaginationInfo">Trang 1 / 1</span>
+      <div class="d-flex gap-2">
+        <button type="button" class="btn btn-outline-theme btn-sm" id="btnGPrev">Trước</button>
+        <button type="button" class="btn btn-outline-theme btn-sm" id="btnGNext">Sau</button>
+      </div>
+    </div>
+  </section>
+</div>
+
 <div id="adminTabGroq" style="display:none;">
   <div class="row g-4">
     <div class="col-12 col-lg-5">
@@ -256,7 +313,7 @@
             <i class="bi bi-play-fill me-1"></i> Gửi thử ngay
           </button>
         </div>
-        <textarea id="aiTestPromptInput" class="form-control mb-2" rows="2" placeholder="Nhập câu hỏi test hoặc để trống dùng mẫu nhận xét độ đồng điệu 80%..."></textarea>
+        <textarea id="aiTestPromptInput" class="form-control mb-2" rows="2" placeholder="Nhập câu hỏi test hoặc để trống dùng mẫu nhận xét..."></textarea>
         <div id="aiTestOutputBox" class="subtle-box small" style="display:none;"></div>
       </section>
 

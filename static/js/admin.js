@@ -7,6 +7,8 @@
   let qTotalPages = 1;
   let uPage = 1;
   let uTotalPages = 1;
+  let gPage = 1;
+  let gTotalPages = 1;
   let dailyChart = null;
   let catChart = null;
   let cachedQuestions = [];
@@ -52,12 +54,14 @@
     document.getElementById('adminTabOverview').style.display = tab === 'overview' ? 'block' : 'none';
     document.getElementById('adminTabQuestions').style.display = tab === 'questions' ? 'block' : 'none';
     document.getElementById('adminTabUsers').style.display = tab === 'users' ? 'block' : 'none';
+    document.getElementById('adminTabGuests').style.display = tab === 'guests' ? 'block' : 'none';
     document.getElementById('adminTabGroq').style.display = tab === 'groq' ? 'block' : 'none';
     document.getElementById('adminTabAudit').style.display = tab === 'audit' ? 'block' : 'none';
 
     if (tab === 'overview') loadAnalytics();
     if (tab === 'questions') loadQuestions();
     if (tab === 'users') loadUsers();
+    if (tab === 'guests') loadGuests();
     if (tab === 'groq' && isAdmin) loadGroqConfig();
     if (tab === 'audit') loadAuditLogs();
   }
@@ -74,9 +78,9 @@
 
     document.getElementById('adminKpiGrid').innerHTML = `
       <div class="admin-kpi-card">
-        <div class="small text-muted-theme mb-1">1. Người dùng & Khách</div>
+        <div class="small text-muted-theme mb-1">1. Người dùng & Khách vãng lai</div>
         <div class="admin-kpi-num">${a.growth.total_users} <span class="small fw-normal text-muted-theme">/ ${a.growth.total_guests} khách</span></div>
-        <div class="small text-muted-theme mt-1">${a.growth.active_users} tài khoản đang hoạt động</div>
+        <div class="small text-muted-theme mt-1">Ghé hôm nay: ${a.growth.today_visitors || 0} · Chuyển đổi: ${a.growth.guest_conversion_rate || 0}%</div>
       </div>
       <div class="admin-kpi-card">
         <div class="small text-muted-theme mb-1">2. Lượt làm bài & Hoàn thành</div>
@@ -312,6 +316,40 @@
     });
   }
 
+  async function loadGuests() {
+    const search = document.getElementById('gSearchInput').value.trim();
+    const status = document.getElementById('gStatusFilter').value;
+    const qs = new URLSearchParams({ page: gPage, per_page: 20, search, status });
+    const res = await fetch(`/admin/api/guests?${qs.toString()}`);
+    const data = await res.json();
+    if (!data.ok) return;
+
+    gTotalPages = data.pages || 1;
+    document.getElementById('gPaginationInfo').textContent = `Trang ${data.page} / ${gTotalPages} · Tổng ${data.total} phiên khách`;
+    document.getElementById('btnGPrev').disabled = data.page <= 1;
+    document.getElementById('btnGNext').disabled = data.page >= gTotalPages;
+
+    const sumEl = document.getElementById('guestVisitorSummary');
+    if (sumEl) {
+      sumEl.textContent = `Lượt ghé ẩn danh hôm nay: ${data.today_visitors || 0} · Tổng lượt ghé tích lũy: ${data.total_visitors || 0}`;
+    }
+
+    document.getElementById('adminGuestsBody').innerHTML = (data.items || []).map((gItem) => `
+      <tr>
+        <td class="fw-semibold">${escapeHtml(gItem.display_name)}</td>
+        <td>
+          ${gItem.is_converted
+            ? `<span class="key-status-badge ok">Đã gộp · @${escapeHtml(gItem.claimed_username)}</span>`
+            : '<span class="key-status-badge muted">Đang là khách</span>'}
+        </td>
+        <td><strong>${gItem.attempts_count}</strong> lượt</td>
+        <td class="small text-muted-theme">${escapeHtml(gItem.device_summary)}</td>
+        <td class="small text-muted-theme">${escapeHtml(gItem.created_at)}</td>
+        <td class="small text-muted-theme">${escapeHtml(gItem.last_seen_at)}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="6" class="text-center text-muted-theme py-3">Chưa có phiên khách vãng lai nào.</td></tr>';
+  }
+
   function populateModelSelect(selectEl, models, currentVal) {
     const list = Array.from(new Set([...(models || []), currentVal].filter(Boolean)));
     selectEl.innerHTML = list.map((m) => `<option value="${escapeHtml(m)}" ${m === currentVal ? 'selected' : ''}>${escapeHtml(m)}</option>`).join('');
@@ -435,6 +473,30 @@
   document.getElementById('btnFilterUsers').addEventListener('click', () => { uPage = 1; loadUsers(); });
   document.getElementById('btnUPrev').addEventListener('click', () => { if (uPage > 1) { uPage--; loadUsers(); } });
   document.getElementById('btnUNext').addEventListener('click', () => { if (uPage < uTotalPages) { uPage++; loadUsers(); } });
+
+  document.getElementById('btnFilterGuests').addEventListener('click', () => { gPage = 1; loadGuests(); });
+  document.getElementById('btnGPrev').addEventListener('click', () => { if (gPage > 1) { gPage--; loadGuests(); } });
+  document.getElementById('btnGNext').addEventListener('click', () => { if (gPage < gTotalPages) { gPage++; loadGuests(); } });
+
+  const btnCleanupGuests = document.getElementById('btnCleanupGuests');
+  if (btnCleanupGuests) {
+    btnCleanupGuests.addEventListener('click', async () => {
+      if (!confirm('Xóa các phiên khách rỗng (0 lượt làm) đã quá 30 ngày?')) return;
+      btnCleanupGuests.disabled = true;
+      try {
+        const res = await fetch('/admin/api/guests/cleanup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ days: 30 })
+        });
+        const d = await res.json();
+        window.ddShowToast(d.ok ? `Đã dọn ${d.deleted} phiên khách rỗng.` : (d.error || 'Không thể dọn.'));
+        loadGuests();
+      } finally {
+        btnCleanupGuests.disabled = false;
+      }
+    });
+  }
 
   const btnSaveCfg = document.getElementById('btnSaveAiConfig');
   if (btnSaveCfg) {
