@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 import pymysql
+from sqlalchemy import inspect, text
 from app.extensions import db
 from app.models.system import AIApiKey, AIConfig, SystemSetting
 from app.models.user import User
@@ -34,6 +35,25 @@ def ensure_mysql_database_exists(app):
             )
     finally:
         conn.close()
+
+
+def ensure_schema_columns():
+    inspector = inspect(db.engine)
+    migrations = [
+        ("quiz_attempts", "hidden_by_owner", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("retake_schedules", "hidden_by_a", "BOOLEAN NOT NULL DEFAULT 0"),
+        ("retake_schedules", "hidden_by_b", "BOOLEAN NOT NULL DEFAULT 0"),
+    ]
+    for table_name, col_name, col_def in migrations:
+        if not inspector.has_table(table_name):
+            continue
+        existing = {c["name"] for c in inspector.get_columns(table_name)}
+        if col_name not in existing:
+            try:
+                db.session.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_def}"))
+                db.session.commit()
+            except Exception:
+                db.session.rollback()
 
 
 def seed_default_admin(app):
@@ -118,6 +138,7 @@ def bootstrap_all(app, force_sync_banks=False):
     ensure_mysql_database_exists(app)
     with app.app_context():
         db.create_all()
+        ensure_schema_columns()
         seed_default_admin(app)
         seed_ai_config_and_keys(app)
         seed_system_settings()

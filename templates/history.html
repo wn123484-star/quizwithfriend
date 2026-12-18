@@ -1,169 +1,163 @@
 {% extends "base.html" %}
-
 {% block title %}Lịch sử hành trình — {{ brand_name }}{% endblock %}
 
-
-
 {% block content %}
-
 <section class="surface-card">
-
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
-
     <div>
-
       <h2 class="h5 fw-bold mb-1">Lịch sử hành trình</h2>
-
       <p class="small text-muted-theme mb-0">Các bộ câu hỏi đã làm, bài đang dở và lịch hẹn của bạn</p>
-
     </div>
-
-    <div class="d-flex flex-wrap gap-2">
-
+    <div class="d-flex flex-wrap align-items-center gap-2">
       <a href="{{ url_for('main.history', tab='all') }}" class="nav-pill-link {% if active_tab == 'all' %}active{% endif %}">Tất cả</a>
-
       <a href="{{ url_for('main.history', tab='quick') }}" class="nav-pill-link {% if active_tab == 'quick' %}active{% endif %}">Gửi nhanh</a>
-
       <a href="{{ url_for('main.history', tab='live') }}" class="nav-pill-link {% if active_tab == 'live' %}active{% endif %}">Phòng cùng làm</a>
-
       <a href="{{ url_for('main.history', tab='schedule') }}" class="nav-pill-link {% if active_tab == 'schedule' %}active{% endif %}">Lịch hẹn</a>
-
+      {% if in_progress_count and active_tab != 'schedule' %}
+      <button type="button" class="btn btn-outline-theme btn-sm" id="btnClearInProgress">
+        <i class="bi bi-trash3 me-1"></i> Dọn {{ in_progress_count }} bài làm dở
+      </button>
+      {% endif %}
     </div>
-
   </div>
-
-
 
   {% if not current_user and not current_guest %}
-
   <div class="subtle-box text-center py-4">
-
     <div class="fw-semibold mb-1">Bạn chưa đăng nhập hoặc tạo tên trải nghiệm nhanh</div>
-
     <p class="small text-muted-theme mb-3">Nhập tên ở trang chủ hoặc đăng nhập để xem lịch sử làm bài của bạn.</p>
-
     <a href="{{ url_for('auth.login') }}" class="btn btn-accent btn-sm px-4">Đăng nhập ngay</a>
-
   </div>
-
   {% elif active_tab == 'schedule' %}
-
     {% if schedules %}
-
     <div class="d-flex flex-column gap-2">
-
       {% for sc in schedules %}
-
-      <div class="history-row">
-
+      <div class="history-row" data-sched-row="{{ sc.schedule_uid }}">
         <div>
-
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-
             <span class="fw-bold small">Lịch hẹn lần {{ sc.round_number }}</span>
-
             <span class="topic-pill py-1 px-2" style="font-size:0.72rem;">{{ 'Làm lại mã cũ' if sc.retake_mode == 'same_deck' else 'Rủ làm mã mới' }}</span>
-
             <span class="small text-muted-theme">Mở ngày {{ sc.scheduled_for|vn_time('%d/%m/%Y') }}</span>
-
           </div>
-
           {% if sc.note %}
-
           <div class="small text-muted-theme">"{{ sc.note }}"</div>
-
           {% endif %}
-
         </div>
-
-        <a href="{{ url_for('schedules.schedule_detail', schedule_uid=sc.schedule_uid) }}" class="btn btn-accent btn-sm">Mở lịch hẹn</a>
-
+        <div class="d-flex gap-2">
+          <a href="{{ url_for('schedules.schedule_detail', schedule_uid=sc.schedule_uid) }}" class="btn btn-accent btn-sm">Mở lịch hẹn</a>
+          {% if sc.status in ('completed', 'cancelled', 'declined') %}
+          <button type="button" class="btn btn-outline-theme btn-sm js-del-sched" data-uid="{{ sc.schedule_uid }}" title="Gỡ khỏi lịch sử">
+            <i class="bi bi-trash3"></i>
+          </button>
+          {% endif %}
+        </div>
       </div>
-
       {% endfor %}
-
     </div>
-
     {% else %}
-
     <div class="subtle-box text-center py-4">
-
       <div class="fw-semibold mb-1">Chưa có lịch hẹn tương lai nào</div>
-
       <p class="small text-muted-theme mb-3">Tạo lịch hẹn làm lại mã cũ hoặc rủ làm mã mới cùng bạn bè.</p>
-
       <a href="{{ url_for('schedules.schedules_hub') }}" class="btn btn-accent btn-sm px-4">Mở trang Lịch hẹn</a>
-
     </div>
-
     {% endif %}
-
   {% elif attempts %}
-
   <div class="d-flex flex-column gap-2">
-
     {% for att in attempts %}
-
-    <div class="history-row">
-
+    <div class="history-row" data-att-row="{{ att.attempt_uid }}">
       <div>
-
         <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-
           <span class="fw-bold small">Mã bộ: {{ att.room.seed_code }}</span>
-
           <span class="topic-pill py-1 px-2" style="font-size:0.72rem;">
-
             {{ 'Hoàn tất' if att.status == 'completed' else 'Đang làm dở' }}
-
           </span>
-
           <span class="small text-muted-theme">{{ att.room.question_count }} câu</span>
-
         </div>
-
         <div class="small text-muted-theme">
-
           Tên tham gia: <strong>{{ att.player_name_snapshot }}</strong> · Cập nhật {{ att.last_activity_at|vn_time('%H:%M %d/%m/%Y') }}
-
         </div>
-
       </div>
-
       <div class="d-flex gap-2">
-
         {% if att.status == 'completed' %}
-
         <a href="{{ url_for('quiz.result_view', attempt_uid=att.attempt_uid) }}" class="btn btn-accent btn-sm">Xem & đối chiếu</a>
-
         {% else %}
-
         <a href="{{ url_for('quiz.play_quiz', attempt_uid=att.attempt_uid) }}" class="btn btn-outline-theme btn-sm">Tiếp tục làm</a>
-
         {% endif %}
-
+        <button type="button" class="btn btn-outline-theme btn-sm js-del-attempt" data-uid="{{ att.attempt_uid }}" data-status="{{ att.status }}" title="Xóa khỏi lịch sử">
+          <i class="bi bi-trash3"></i>
+        </button>
       </div>
-
     </div>
-
     {% endfor %}
-
   </div>
-
   {% else %}
-
   <div class="subtle-box text-center py-4">
-
     <div class="fw-semibold mb-1">Chưa có lượt trả lời nào trong mục này</div>
-
     <p class="small text-muted-theme mb-3">Tạo bộ câu hỏi đầu tiên hoặc mở phòng cùng làm với bạn bè ngay.</p>
-
     <a href="{{ url_for('quiz.quick_setup') }}" class="btn btn-accent btn-sm px-4">Tạo bộ câu hỏi</a>
-
   </div>
-
   {% endif %}
-
 </section>
+{% endblock %}
 
+{% block extra_js %}
+<script>
+(function () {
+  document.querySelectorAll('.js-del-attempt').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const uid = btn.getAttribute('data-uid');
+      const st = btn.getAttribute('data-status');
+      const msg = st === 'in_progress'
+        ? 'Xóa vĩnh viễn bài đang làm dở này?'
+        : 'Gỡ lượt trả lời này khỏi lịch sử của bạn? (Nếu đã đối chiếu với bạn bè, đáp án chi tiết của bạn sẽ tự động khóa lại.)';
+      if (!confirm(msg)) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch(`/api/history/attempts/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.ok) {
+          const row = document.querySelector(`[data-att-row="${uid}"]`);
+          if (row) row.remove();
+          window.ddShowToast('Đã xóa khỏi lịch sử.');
+        } else {
+          window.ddShowToast(data.error || 'Không thể xóa.', 'bi-exclamation-triangle');
+          btn.disabled = false;
+        }
+      } catch {
+        window.ddShowToast('Lỗi kết nối.', 'bi-wifi-off');
+        btn.disabled = false;
+      }
+    });
+  });
+
+  const btnClear = document.getElementById('btnClearInProgress');
+  if (btnClear) {
+    btnClear.addEventListener('click', async () => {
+      if (!confirm('Xóa toàn bộ các bài đang làm dở?')) return;
+      btnClear.disabled = true;
+      const res = await fetch('/api/history/clear-in-progress', { method: 'POST' });
+      const data = await res.json();
+      if (data.ok) window.location.reload();
+      else btnClear.disabled = false;
+    });
+  }
+
+  document.querySelectorAll('.js-del-sched').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const uid = btn.getAttribute('data-uid');
+      if (!confirm('Gỡ lịch hẹn này khỏi danh sách lịch sử của bạn?')) return;
+      btn.disabled = true;
+      const res = await fetch(`/api/history/schedules/${encodeURIComponent(uid)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.ok) {
+        const row = document.querySelector(`[data-sched-row="${uid}"]`);
+        if (row) row.remove();
+        window.ddShowToast('Đã gỡ lịch hẹn khỏi lịch sử.');
+      } else {
+        window.ddShowToast(data.error || 'Không thể gỡ.', 'bi-exclamation-triangle');
+        btn.disabled = false;
+      }
+    });
+  });
+})();
+</script>
 {% endblock %}

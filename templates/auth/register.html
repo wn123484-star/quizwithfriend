@@ -16,15 +16,26 @@
       <p class="small text-muted-theme mb-0">Lưu trọn hành trình và mở khóa lịch hẹn tương lai</p>
     </div>
 
+    {% if google_enabled %}
     <a href="{{ url_for('auth.google_login') }}" class="btn btn-google w-100 mb-2">
       <i class="bi bi-google" style="color: var(--accent);"></i>
       <span>Đăng ký nhanh với Google</span>
-      {% if not google_enabled %}
-      <span class="btn-google-badge">Cần .env</span>
-      {% endif %}
     </a>
-
     <div class="divider-text">hoặc điền thông tin</div>
+    {% endif %}
+
+    {% set init_av = avatar_presets[0] %}
+    {% for av in avatar_presets %}
+      {% if (avatar_seed or 'fox') == av.id %}{% set init_av = av %}{% endif %}
+    {% endfor %}
+
+    <div class="subtle-box d-flex align-items-center gap-3 mb-3">
+      <span class="avatar-circle avatar-circle-lg" id="regAvatarPreview" style="background:{{ init_av.bg }};color:{{ init_av.fg }};transition:transform 0.16s ease;">{{ init_av.svg | safe }}</span>
+      <div class="min-width-0">
+        <div class="fw-bold text-truncate" id="regNamePreview">{{ display_name or 'Tên hiển thị của bạn' }}</div>
+        <div class="small text-muted-theme text-truncate">@<span id="regUserPreview">{{ username or 'ten_dinh_danh' }}</span> · <span id="regAvatarLabel">{{ init_av.label }}</span></div>
+      </div>
+    </div>
 
     <form method="post" action="{{ url_for('auth.register', next=request.args.get('next', '')) }}">
       <div class="row g-3 mb-3">
@@ -59,7 +70,7 @@
         <input type="hidden" name="avatar_seed" id="regAvatarInput" value="{{ avatar_seed or 'fox' }}">
         <div class="d-flex flex-wrap gap-2">
           {% for av in avatar_presets %}
-          <button type="button" class="avatar-option-btn js-avatar-pick {% if (avatar_seed or 'fox') == av.id %}selected{% endif %}" data-target-input="regAvatarInput" data-avatar-val="{{ av.id }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
+          <button type="button" class="avatar-option-btn js-avatar-pick {% if (avatar_seed or 'fox') == av.id %}selected{% endif %}" data-target-input="regAvatarInput" data-avatar-val="{{ av.id }}" data-preview-id="regAvatarPreview" data-label-id="regAvatarLabel" data-avatar-bg="{{ av.bg }}" data-avatar-fg="{{ av.fg }}" data-avatar-label="{{ av.label }}" style="background:{{ av.bg }};color:{{ av.fg }};" title="{{ av.label }}">
             {{ av.svg | safe }}
           </button>
           {% endfor %}
@@ -67,8 +78,8 @@
       </div>
 
       <div class="mb-4">
-        <label for="regThemeSelect" class="form-label">Giao diện mặc định</label>
-        <select name="theme_id" id="regThemeSelect" class="form-select">
+        <label for="regThemeSelect" class="form-label">Giao diện mặc định (áp dụng xem ngay)</label>
+        <select name="theme_id" id="regThemeSelect" class="form-select js-live-theme-select">
           {% for t in themes %}
           <option value="{{ t.id }}" {% if (theme_id or active_theme.id) == t.id %}selected{% endif %}>{{ t.name }} · {{ t.mode_label }}</option>
           {% endfor %}
@@ -84,4 +95,21 @@
     </div>
   </section>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+  const nameIn = document.getElementById('regDisplayName');
+  const userIn = document.getElementById('regUsername');
+  const namePrev = document.getElementById('regNamePreview');
+  const userPrev = document.getElementById('regUserPreview');
+  if (nameIn && namePrev) {
+    nameIn.addEventListener('input', () => { namePrev.textContent = nameIn.value.trim() || 'Tên hiển thị của bạn'; });
+  }
+  if (userIn && userPrev) {
+    userIn.addEventListener('input', () => { userPrev.textContent = userIn.value.trim() || 'ten_dinh_danh'; });
+  }
+})();
+</script>
 {% endblock %}

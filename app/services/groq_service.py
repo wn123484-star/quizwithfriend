@@ -83,7 +83,7 @@ def _decrypt_key(key_obj):
 
 def _run_chat_probe(raw_key, model_name, prompt_text=None):
     prompt = str(prompt_text or "").strip() or (
-        "Hãy viết 1 câu nhận xét ngắn gọn, ấm áp bằng tiếng Việt cho hai người bạn đạt 80% độ đồng điệu."
+        "Hãy viết 1 câu nhận xét ngắn gọn, ấm áp bằng tiếng Việt cho hai người bạn có cùng gu ẩm thực và giải trí."
     )
     t0 = time.perf_counter()
     resp = requests.post(
@@ -94,12 +94,12 @@ def _run_chat_probe(raw_key, model_name, prompt_text=None):
         },
         json={
             "model": model_name,
-            "temperature": 0.5,
-            "max_tokens": 180,
+            "temperature": 0.45,
+            "max_tokens": 220,
             "messages": [
                 {
                     "role": "system",
-                    "content": "Bạn là biên tập viên tiếng Việt ngắn gọn, tự nhiên. Không nhắc đến AI hay Groq.",
+                    "content": "Bạn là biên tập viên tiếng Việt ngắn gọn, tự nhiên. Không nhắc đến AI hay Groq, không lặp số phần trăm.",
                 },
                 {"role": "user", "content": prompt},
             ],
@@ -292,6 +292,12 @@ def fetch_and_save_groq_models():
     return False, [], "Không thể tải danh sách mô hình từ các key hiện có."
 
 
+def clear_evaluation_cache():
+    count = AIEvaluation.query.delete()
+    db.session.commit()
+    return int(count or 0)
+
+
 def get_cached_evaluation(ref_key):
     rec = AIEvaluation.query.filter_by(ref_key=ref_key, status="success").first()
     if not rec or not rec.result_json:
@@ -350,7 +356,7 @@ def call_groq_json(system_prompt, user_prompt, eval_type, ref_key, consent_level
                     },
                     json={
                         "model": model_name,
-                        "temperature": 0.55,
+                        "temperature": 0.45,
                         "response_format": {"type": "json_object"},
                         "messages": [
                             {"role": "system", "content": system_prompt},

@@ -52,6 +52,7 @@ class QuizAttempt(db.Model):
     used_tts = db.Column(db.Boolean, nullable=False, default=False)
     used_auto_advance = db.Column(db.Boolean, nullable=False, default=False)
     theme_used = db.Column(db.String(24), nullable=False, default="sage")
+    hidden_by_owner = db.Column(db.Boolean, nullable=False, default=False, index=True)
     started_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     completed_at = db.Column(db.DateTime, nullable=True, index=True)
     last_activity_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)

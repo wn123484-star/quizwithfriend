@@ -23,5 +23,7 @@ class RetakeSchedule(db.Model):
     note = db.Column(db.String(280), nullable=True)
     status = db.Column(db.String(24), nullable=False, default="pending_accept", index=True)
     round_number = db.Column(db.Integer, nullable=False, default=2)
+    hidden_by_a = db.Column(db.Boolean, nullable=False, default=False)
+    hidden_by_b = db.Column(db.Boolean, nullable=False, default=False)
     created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
     updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)

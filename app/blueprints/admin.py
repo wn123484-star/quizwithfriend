@@ -19,6 +19,7 @@ from app.services.auth_service import log_audit
 from app.services.bank_importer import sync_question_banks_dir
 from app.services.evaluation_service import EVALUATION_CRITERIA
 from app.services.groq_service import (
+    clear_evaluation_cache,
     fetch_and_save_groq_models,
     get_ai_config,
     run_admin_test_prompt,
@@ -202,6 +203,14 @@ def api_save_ai_config():
     db.session.commit()
     log_audit("admin_update_ai_config", "ai_config", cfg.id, json.dumps({"primary": cfg.primary_model, "enabled": cfg.is_enabled}))
     return jsonify({"ok": True})
+
+
+@admin_bp.route("/api/ai/cache/clear", methods=["POST"])
+@admin_only
+def api_clear_ai_cache():
+    cleared = clear_evaluation_cache()
+    log_audit("admin_clear_ai_cache", "ai_evaluation", "all", json.dumps({"cleared": cleared}))
+    return jsonify({"ok": True, "cleared": cleared})
 
 
 @admin_bp.route("/api/ai/keys", methods=["POST"])

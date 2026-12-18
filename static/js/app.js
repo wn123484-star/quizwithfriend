@@ -51,6 +51,9 @@
       const checkEl = btn.querySelector('.js-theme-check');
       if (checkEl) checkEl.style.display = isAct ? 'inline-block' : 'none';
     });
+    document.querySelectorAll('.js-live-theme-select').forEach((sel) => {
+      if (sel.value !== info.id) sel.value = info.id;
+    });
     const activeLabel = document.getElementById('activeThemeLabel');
     if (activeLabel) {
       activeLabel.textContent = `Đang dùng: ${info.name} · ${info.mode_label}`;
@@ -69,6 +72,8 @@
     }
   }
 
+  window.ddApplyTheme = applyTheme;
+
   document.querySelectorAll('[data-theme-pick]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const picked = btn.getAttribute('data-theme-pick');
@@ -78,6 +83,12 @@
         const inst = window.bootstrap.Modal.getInstance(modalEl);
         if (inst) inst.hide();
       }
+    });
+  });
+
+  document.querySelectorAll('.js-live-theme-select').forEach((sel) => {
+    sel.addEventListener('change', () => {
+      applyTheme(sel.value, true, false);
     });
   });
 
@@ -195,10 +206,31 @@
     btn.addEventListener('click', () => {
       const targetId = btn.getAttribute('data-target-input');
       const val = btn.getAttribute('data-avatar-val');
+      const previewId = btn.getAttribute('data-preview-id');
+      const labelId = btn.getAttribute('data-label-id');
+      const bg = btn.getAttribute('data-avatar-bg') || '';
+      const fg = btn.getAttribute('data-avatar-fg') || '';
+      const label = btn.getAttribute('data-avatar-label') || '';
       const inputEl = document.getElementById(targetId);
       if (inputEl) inputEl.value = val;
       btn.parentElement.querySelectorAll('.js-avatar-pick').forEach((b) => b.classList.remove('selected'));
       btn.classList.add('selected');
+
+      const svgHtml = btn.innerHTML;
+      if (previewId) {
+        const prevEl = document.getElementById(previewId);
+        if (prevEl) {
+          prevEl.innerHTML = svgHtml;
+          if (bg) prevEl.style.background = bg;
+          if (fg) prevEl.style.color = fg;
+          prevEl.style.transform = 'scale(1.08)';
+          setTimeout(() => { prevEl.style.transform = ''; }, 160);
+        }
+      }
+      if (labelId && label) {
+        const lblEl = document.getElementById(labelId);
+        if (lblEl) lblEl.textContent = label;
+      }
     });
   });
 })();
